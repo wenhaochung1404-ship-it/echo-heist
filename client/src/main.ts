@@ -143,7 +143,6 @@ class HeistScene extends Phaser.Scene {
   private refreshInteractiveVisuals(): void {
     const tileSize = this.level.data.tileSize;
 
-    // Update doors
     this.openDoorKeys.clear();
     this.doorsGfx?.clear();
     for (const door of this.level.doors) {
@@ -156,7 +155,9 @@ class HeistScene extends Phaser.Scene {
       const y = door.row * tileSize;
       if (this.doorsGfx) {
         if (open) {
-          this.doorsGfx.lineStyle(2, 0x4ade80, 0.55);
+          this.doorsGfx.fillStyle(0x4ade80, 0.18);
+          this.doorsGfx.fillRect(x + 4, y + 4, tileSize - 8, tileSize - 8);
+          this.doorsGfx.lineStyle(2, 0x4ade80, 0.9);
           this.doorsGfx.strokeRect(x + 4, y + 4, tileSize - 8, tileSize - 8);
         } else {
           this.doorsGfx.fillStyle(0xf59e0b, 0.85);
@@ -167,7 +168,6 @@ class HeistScene extends Phaser.Scene {
       }
     }
 
-    // Update plates
     this.platesGfx?.clear();
     for (const plate of this.level.plates) {
       const pressed = this.activePlateKeys.has(pointKey(plate));
@@ -178,7 +178,6 @@ class HeistScene extends Phaser.Scene {
       this.platesGfx?.strokeRect(center.x - 12, center.y - 12, 24, 24);
     }
 
-    // Update levers
     this.leversGfx?.clear();
     for (const lever of this.level.levers) {
       const on = this.toggledLeverKeys.has(pointKey(lever));
@@ -197,7 +196,7 @@ class HeistScene extends Phaser.Scene {
     for (const plate of this.level.plates) {
       const center = tileCenterPx(plate.col, plate.row, tileSize);
       const isSteppedOn = positions.some(
-        (pos) => Phaser.Math.Distance.Between(pos.x, pos.y, center.x, center.y) <= tileSize * 0.45
+        (pos) => Phaser.Math.Distance.Between(pos.x, pos.y, center.x, center.y) <= tileSize * 0.65
       );
       if (isSteppedOn) {
         this.activePlateKeys.add(pointKey(plate));
@@ -208,7 +207,6 @@ class HeistScene extends Phaser.Scene {
   private triggerUseAction(actorX: number, actorY: number, isLivePlayer: boolean): void {
     const tileSize = this.level.data.tileSize;
 
-    // Toggle nearby lever within 36 px
     for (const lever of this.level.levers) {
       const center = tileCenterPx(lever.col, lever.row, tileSize);
       if (Phaser.Math.Distance.Between(actorX, actorY, center.x, center.y) <= 36) {
@@ -221,7 +219,6 @@ class HeistScene extends Phaser.Scene {
       }
     }
 
-    // Only live players can take the gem
     if (isLivePlayer && !this.hasGem) {
       const distToGem = Phaser.Math.Distance.Between(
         actorX,
@@ -280,11 +277,9 @@ class HeistScene extends Phaser.Scene {
     const gfx = this.add.graphics();
     this.worldContainer.add(gfx);
 
-    // Dark navy floor
     gfx.fillStyle(0x071024, 1);
     gfx.fillRect(0, 0, mapWidth, mapHeight);
 
-    // Thin neon blueprint grid lines
     gfx.lineStyle(1, 0x13294b, 0.7);
     for (let c = 0; c <= this.level.cols; c++) {
       const x = c * tileSize;
@@ -295,7 +290,6 @@ class HeistScene extends Phaser.Scene {
       gfx.lineBetween(0, y, mapWidth, y);
     }
 
-    // Glowing walls
     for (let r = 0; r < this.level.rows; r++) {
       for (let c = 0; c < this.level.cols; c++) {
         if (this.level.data.grid[r][c] === "#") {
@@ -309,7 +303,6 @@ class HeistScene extends Phaser.Scene {
       }
     }
 
-    // Dotted link lines
     const linksGfx = this.add.graphics();
     this.worldContainer.add(linksGfx);
     for (const lnk of this.level.links) {
@@ -323,7 +316,6 @@ class HeistScene extends Phaser.Scene {
     this.doorsGfx = this.add.graphics();
     this.worldContainer.add([this.platesGfx, this.leversGfx, this.doorsGfx]);
 
-    // Exit (E)
     this.exitPx = tileCenterPx(this.level.exitPos.col, this.level.exitPos.row, tileSize);
     gfx.lineStyle(2, 0x4ade80, 0.9);
     gfx.strokeRect(this.exitPx.x - 16, this.exitPx.y - 16, 32, 32);
@@ -336,12 +328,10 @@ class HeistScene extends Phaser.Scene {
       .setOrigin(0.5);
     this.worldContainer.add(exitLabel);
 
-    // Gem (G)
     this.gemPx = tileCenterPx(this.level.gemPos.col, this.level.gemPos.row, tileSize);
     this.gemSprite = this.add.star(this.gemPx.x, this.gemPx.y, 4, 7, 15, 0xffffff).setAngle(45);
     this.worldContainer.add(this.gemSprite);
 
-    // Spawn (S) & Player
     this.spawnPx = tileCenterPx(this.level.spawn.col, this.level.spawn.row, tileSize);
     this.playerX = this.spawnPx.x;
     this.playerY = this.spawnPx.y;
@@ -354,7 +344,6 @@ class HeistScene extends Phaser.Scene {
       .setVisible(false);
     this.worldContainer.add(this.carriedGemBadge);
 
-    // Rewind scan lines & banner
     this.rewindOverlay = this.add.graphics().setDepth(20);
     this.rewindBanner = this.add
       .text(mapWidth / 2, mapHeight / 2, "", {
@@ -561,8 +550,9 @@ class HeistScene extends Phaser.Scene {
     ];
 
     for (const echo of this.activeEchoes) {
-      const frame = echo.recording.ticks[this.currentTickIndex];
-      if (frame) {
+      if (echo.recording.ticks.length > 0) {
+        const clampedIdx = Math.min(this.currentTickIndex, echo.recording.ticks.length - 1);
+        const frame = echo.recording.ticks[clampedIdx];
         const prevX = echo.sprite.x;
         const prevY = echo.sprite.y;
         echo.sprite.setPosition(frame.x, frame.y);
@@ -573,7 +563,7 @@ class HeistScene extends Phaser.Scene {
             echo.trail[i].setPosition(echo.trail[i - 1].x, echo.trail[i - 1].y);
           }
         }
-        if (frame.action === "use") {
+        if (this.currentTickIndex < echo.recording.ticks.length && frame.action === "use") {
           this.triggerUseAction(frame.x, frame.y, false);
         }
         entityPositions.push({ x: frame.x, y: frame.y });
