@@ -8,7 +8,7 @@
     "#S....#...........#",
     "#..P..#.....D...E.#",
     "#.....#...........#",
-    "#.....#######.....#",
+    "#.....######......#",
     "#...........#..G..#",
     "#...........#.....#",
     "###################"
@@ -20,8 +20,8 @@
     }
   ],
   "hints": [
-    "Stand on Plate P until the loop ends (press R to finish early)",
-    "Your echo holds P on the next loop so Door D opens",
-    "Walk through Door D, take Gem G, and reach Exit E"
+    "Stand on Plate P, then press R to rewind",
+    "In Loop 2, Echo #1 holds P so Door D stays open",
+    "Walk through D (12,2), go to (14,3) -> down to Gem G (14,5), then to Exit E (16,2)"
   ]
 }
