@@ -1,0 +1,27 @@
+﻿{
+  "id": 2,
+  "name": "Hold the Door",
+  "parLoops": 2,
+  "tileSize": 48,
+  "grid": [
+    "###################",
+    "#S....#...........#",
+    "#..P..#.....D...E.#",
+    "#.....#.....#.....#",
+    "#.....#######.....#",
+    "#...........#..G..#",
+    "#...........#.....#",
+    "###################"
+  ],
+  "links": [
+    {
+      "source": { "col": 3, "row": 2 },
+      "target": { "col": 13, "row": 2 }
+    }
+  ],
+  "hints": [
+    "Stand on Plate P until the loop ends (press R to finish early)",
+    "Your echo holds P on the next loop so Door D opens",
+    "Take Gem G and reach Exit E"
+  ]
+}
