@@ -31,6 +31,8 @@ class HeistScene extends Phaser.Scene {
   private loopText!: Phaser.GameObjects.Text;
   private timerText!: Phaser.GameObjects.Text;
   private statusText!: Phaser.GameObjects.Text;
+  private rewindOverlay?: Phaser.GameObjects.Graphics;
+  private rewindBanner?: Phaser.GameObjects.Text;
 
   private gemPx = { x: 0, y: 0 };
   private exitPx = { x: 0, y: 0 };
@@ -39,6 +41,12 @@ class HeistScene extends Phaser.Scene {
   private playerY = 0;
   private hasGem = false;
   private levelFinished = false;
+
+  private isRewinding = false;
+  private rewindElapsedMs = 0;
+  private readonly rewindDurationMs = 2000;
+  private rewindTicks: RecordedTick[] = [];
+  private joinedEchoNumber = 1;
 
   private loopNumber = 1;
   private maxLoops = 5;
@@ -84,6 +92,17 @@ class HeistScene extends Phaser.Scene {
     }
   }
 
+  private drawScanLines(mapWidth: number, mapHeight: number, offsetY: number): void {
+    if (!this.rewindOverlay) return;
+    this.rewindOverlay.clear();
+    this.rewindOverlay.fillStyle(0x06162d, 0.28);
+    this.rewindOverlay.fillRect(0, 0, mapWidth, mapHeight);
+    this.rewindOverlay.lineStyle(1, 0x38f8ff, 0.25);
+    for (let y = (offsetY % 8) - 8; y < mapHeight; y += 8) {
+      this.rewindOverlay.lineBetween(0, y, mapWidth, y);
+    }
+  }
+
   private clearEchoes(): void {
     for (const echo of this.activeEchoes) {
       echo.sprite.destroy();
@@ -104,10 +123,15 @@ class HeistScene extends Phaser.Scene {
     this.currentRecordingTicks = [];
     this.hasGem = false;
     this.levelFinished = false;
+    this.isRewinding = false;
+    this.rewindElapsedMs = 0;
+    this.rewindTicks = [];
+    this.rewindOverlay?.clear();
+    this.rewindBanner?.setVisible(false);
 
     this.playerX = this.spawnPx.x;
     this.playerY = this.spawnPx.y;
-    this.player.setPosition(this.playerX, this.playerY);
+    this.player.setPosition(this.playerX, this.playerY).setAlpha(1);
     this.gemSprite?.setVisible(true);
     this.carriedGemBadge?.setVisible(false).setPosition(this.playerX, this.playerY - 22);
 
@@ -144,13 +168,14 @@ class HeistScene extends Phaser.Scene {
   }
 
   private finishCurrentLoop(): void {
-    if (this.levelFinished) return;
+    if (this.levelFinished || this.isRewinding) return;
 
-    this.pastRecordings.push({
+    const completedRecording: LoopRecording = {
       loopNumber: this.loopNumber,
       colorHex: this.playerColor,
       ticks: [...this.currentRecordingTicks],
-    });
+    };
+    this.pastRecordings.push(completedRecording);
 
     if (this.loopNumber >= this.maxLoops) {
       this.levelFinished = true;
@@ -158,7 +183,46 @@ class HeistScene extends Phaser.Scene {
       return;
     }
 
-    this.startLoopState(this.loopNumber + 1);
+    // Begin 2-second rewind
+    this.isRewinding = true;
+    this.rewindElapsedMs = 0;
+    this.rewindTicks = completedRecording.ticks;
+    this.joinedEchoNumber = completedRecording.loopNumber;
+    this.player.setAlpha(0.65);
+    this.carriedGemBadge?.setVisible(false);
+    this.rewindBanner
+      ?.setText(`REWINDING... Echo ${this.joinedEchoNumber} joins the crew`)
+      .setVisible(true);
+    this.statusText.setText("Rewinding time...").setColor("#38f8ff");
+  }
+
+  private updateRewind(deltaMs: number): void {
+    const mapWidth = this.level.cols * this.level.data.tileSize;
+    const mapHeight = this.level.rows * this.level.data.tileSize;
+
+    this.rewindElapsedMs += deltaMs;
+    const progress = Math.min(1, this.rewindElapsedMs / this.rewindDurationMs);
+
+    // Reverse motion along the just-finished recording
+    if (this.rewindTicks.length > 0) {
+      const idx = Math.max(
+        0,
+        Math.min(
+          this.rewindTicks.length - 1,
+          Math.floor((1 - progress) * (this.rewindTicks.length - 1))
+        )
+      );
+      const frame = this.rewindTicks[idx];
+      this.playerX = frame.x;
+      this.playerY = frame.y;
+      this.player.setPosition(this.playerX, this.playerY);
+    }
+
+    this.drawScanLines(mapWidth, mapHeight, this.rewindElapsedMs * 0.08);
+
+    if (this.rewindElapsedMs >= this.rewindDurationMs) {
+      this.startLoopState(this.loopNumber + 1);
+    }
   }
 
   create(): void {
@@ -224,6 +288,20 @@ class HeistScene extends Phaser.Scene {
 
     this.carriedGemBadge = this.add
       .star(this.playerX, this.playerY - 22, 4, 4, 8, 0xffffff)
+      .setVisible(false);
+
+    // Rewind scan lines & banner
+    this.rewindOverlay = this.add.graphics().setDepth(20);
+    this.rewindBanner = this.add
+      .text(mapWidth / 2, mapHeight / 2, "", {
+        fontFamily: "monospace",
+        fontSize: "20px",
+        color: "#38f8ff",
+        backgroundColor: "#071024",
+        padding: { x: 14, y: 8 },
+      })
+      .setOrigin(0.5)
+      .setDepth(21)
       .setVisible(false);
 
     // HUD
@@ -297,7 +375,6 @@ class HeistScene extends Phaser.Scene {
     });
     this.pendingAction = "none";
 
-    // Replay echoes (echoes cannot take the gem or win)
     for (const echo of this.activeEchoes) {
       const frame = echo.recording.ticks[this.currentTickIndex];
       if (frame) {
@@ -322,19 +399,22 @@ class HeistScene extends Phaser.Scene {
       this.gemSprite.setAngle(45 + Math.sin(time * 0.003) * 18);
     }
 
+    if (this.isRewinding) {
+      this.updateRewind(deltaMs);
+      return;
+    }
+
     if (this.levelFinished) {
       return;
     }
 
     const dt = deltaMs / 1000;
 
-    // End loop early when pressing R
     if (this.keyR && Phaser.Input.Keyboard.JustDown(this.keyR)) {
       this.finishCurrentLoop();
       return;
     }
 
-    // Move live player
     let dx = 0;
     let dy = 0;
     if (this.cursors?.left.isDown || this.wasd?.A.isDown) dx -= 1;
@@ -361,7 +441,6 @@ class HeistScene extends Phaser.Scene {
     this.player.setPosition(this.playerX, this.playerY);
     this.carriedGemBadge?.setPosition(this.playerX, this.playerY - 22);
 
-    // Take gem with E
     if (!this.hasGem && this.keyE && Phaser.Input.Keyboard.JustDown(this.keyE)) {
       this.pendingAction = "use";
       const distToGem = Phaser.Math.Distance.Between(
@@ -379,21 +458,18 @@ class HeistScene extends Phaser.Scene {
       }
     }
 
-    // Advance timer
     this.timeLeftSec = Math.max(0, this.timeLeftSec - dt);
     this.timerText.setText(`${this.timeLeftSec.toFixed(1)}s`);
     if (this.timeLeftSec <= 5) {
       this.timerText.setColor("#fb7185");
     }
 
-    // Step fixed 20Hz simulation ticks
     this.tickAccumulatorMs += deltaMs;
     while (this.tickAccumulatorMs >= TICK_INTERVAL_MS) {
       this.tickAccumulatorMs -= TICK_INTERVAL_MS;
       this.stepSimulationTick();
     }
 
-    // Check win condition
     if (this.hasGem) {
       const distToExit = Phaser.Math.Distance.Between(
         this.playerX,
