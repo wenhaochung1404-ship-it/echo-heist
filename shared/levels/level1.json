@@ -1,0 +1,20 @@
+﻿{
+  "id": 1,
+  "name": "First Job",
+  "parLoops": 1,
+  "tileSize": 48,
+  "grid": [
+    "###################",
+    "#S......#.........#",
+    "#.......#...G...E.#",
+    "#.......#.........#",
+    "#.......#####.#####",
+    "#.................#",
+    "###################"
+  ],
+  "hints": [
+    "WASD or Arrows to move",
+    "Press E on the gem to take it",
+    "Carry the gem to E to escape"
+  ]
+}
