@@ -7,7 +7,7 @@
     "###################",
     "#S....#...........#",
     "#..P..#.....D...E.#",
-    "#.....#.....#.....#",
+    "#.....#...........#",
     "#.....#######.....#",
     "#...........#..G..#",
     "#...........#.....#",
@@ -22,6 +22,6 @@
   "hints": [
     "Stand on Plate P until the loop ends (press R to finish early)",
     "Your echo holds P on the next loop so Door D opens",
-    "Take Gem G and reach Exit E"
+    "Walk through Door D, take Gem G, and reach Exit E"
   ]
 }
