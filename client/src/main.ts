@@ -7,29 +7,62 @@ import {
   type LevelData,
   type ParsedLevel,
 } from "../../shared/src/levelTypes";
+import {
+  LOOP_DURATION_SEC,
+  TICK_INTERVAL_MS,
+  getSoloMaxLoops,
+  type LoopRecording,
+  type PlayerActionType,
+  type RecordedTick,
+} from "../../shared/src/loopTypes";
+
+interface ActiveEcho {
+  recording: LoopRecording;
+  sprite: Phaser.GameObjects.Arc;
+  label: Phaser.GameObjects.Text;
+  trail: Phaser.GameObjects.Arc[];
+}
 
 class HeistScene extends Phaser.Scene {
   private level!: ParsedLevel;
   private player!: Phaser.GameObjects.Arc;
   private gemSprite?: Phaser.GameObjects.Star;
   private carriedGemBadge?: Phaser.GameObjects.Star;
+  private loopText!: Phaser.GameObjects.Text;
+  private timerText!: Phaser.GameObjects.Text;
   private statusText!: Phaser.GameObjects.Text;
+
   private gemPx = { x: 0, y: 0 };
   private exitPx = { x: 0, y: 0 };
+  private spawnPx = { x: 0, y: 0 };
   private playerX = 0;
   private playerY = 0;
   private hasGem = false;
-  private levelWon = false;
+  private levelFinished = false;
+
+  private loopNumber = 1;
+  private maxLoops = 5;
+  private timeLeftSec = LOOP_DURATION_SEC;
+  private tickAccumulatorMs = 0;
+  private currentTickIndex = 0;
+  private pendingAction: PlayerActionType = "none";
+  private currentRecordingTicks: RecordedTick[] = [];
+  private pastRecordings: LoopRecording[] = [];
+  private activeEchoes: ActiveEcho[] = [];
+
   private cursors?: Phaser.Types.Input.Keyboard.CursorKeys;
   private keyE?: Phaser.Input.Keyboard.Key;
+  private keyR?: Phaser.Input.Keyboard.Key;
   private wasd?: {
     W: Phaser.Input.Keyboard.Key;
     A: Phaser.Input.Keyboard.Key;
     S: Phaser.Input.Keyboard.Key;
     D: Phaser.Input.Keyboard.Key;
   };
+
   private readonly speed = 180;
   private readonly radius = 14;
+  private readonly playerColor = 0x22d3ee;
 
   constructor() {
     super("HeistScene");
@@ -51,10 +84,86 @@ class HeistScene extends Phaser.Scene {
     }
   }
 
-  create(): void {
+  private clearEchoes(): void {
+    for (const echo of this.activeEchoes) {
+      echo.sprite.destroy();
+      echo.label.destroy();
+      for (const dot of echo.trail) {
+        dot.destroy();
+      }
+    }
+    this.activeEchoes = [];
+  }
+
+  private startLoopState(nextLoopNum: number): void {
+    this.loopNumber = nextLoopNum;
+    this.timeLeftSec = LOOP_DURATION_SEC;
+    this.tickAccumulatorMs = 0;
+    this.currentTickIndex = 0;
+    this.pendingAction = "none";
+    this.currentRecordingTicks = [];
     this.hasGem = false;
-    this.levelWon = false;
+    this.levelFinished = false;
+
+    this.playerX = this.spawnPx.x;
+    this.playerY = this.spawnPx.y;
+    this.player.setPosition(this.playerX, this.playerY);
+    this.gemSprite?.setVisible(true);
+    this.carriedGemBadge?.setVisible(false).setPosition(this.playerX, this.playerY - 22);
+
+    this.clearEchoes();
+    for (const rec of this.pastRecordings) {
+      const startTick = rec.ticks[0];
+      const sx = startTick ? startTick.x : this.spawnPx.x;
+      const sy = startTick ? startTick.y : this.spawnPx.y;
+      const sprite = this.add.circle(sx, sy, this.radius, rec.colorHex, 0.5);
+      sprite.setStrokeStyle(2, 0xffffff, 0.7);
+
+      const label = this.add
+        .text(sx, sy - 24, `#${rec.loopNumber}`, {
+          fontFamily: "monospace",
+          fontSize: "12px",
+          color: "#e0f2fe",
+        })
+        .setOrigin(0.5);
+
+      const trail: Phaser.GameObjects.Arc[] = [];
+      for (let i = 0; i < 4; i++) {
+        const dot = this.add.circle(sx, sy, Math.max(3, 9 - i * 2), rec.colorHex, 0.25 - i * 0.05);
+        trail.push(dot);
+      }
+
+      this.activeEchoes.push({ recording: rec, sprite, label, trail });
+    }
+
+    this.loopText.setText(`Loop ${this.loopNumber}/${this.maxLoops}`);
+    this.timerText.setText(`${this.timeLeftSec.toFixed(1)}s`).setColor("#f8fafc");
+    this.statusText
+      .setText("Grab Gem (E) -> Reach Exit (E) | R ends loop early")
+      .setColor("#fde047");
+  }
+
+  private finishCurrentLoop(): void {
+    if (this.levelFinished) return;
+
+    this.pastRecordings.push({
+      loopNumber: this.loopNumber,
+      colorHex: this.playerColor,
+      ticks: [...this.currentRecordingTicks],
+    });
+
+    if (this.loopNumber >= this.maxLoops) {
+      this.levelFinished = true;
+      this.statusText.setText("OUT OF TIME LOOPS!").setColor("#f87171");
+      return;
+    }
+
+    this.startLoopState(this.loopNumber + 1);
+  }
+
+  create(): void {
     this.level = parseLevel(level1Data as LevelData);
+    this.maxLoops = getSoloMaxLoops(this.level.data.id);
     const { tileSize, name } = this.level.data;
     const mapWidth = this.level.cols * tileSize;
     const mapHeight = this.level.rows * tileSize;
@@ -106,33 +215,48 @@ class HeistScene extends Phaser.Scene {
     this.gemPx = tileCenterPx(this.level.gemPos.col, this.level.gemPos.row, tileSize);
     this.gemSprite = this.add.star(this.gemPx.x, this.gemPx.y, 4, 7, 15, 0xffffff).setAngle(45);
 
-    // Player (S) — Player 1 cyan circle
-    const spawnPx = tileCenterPx(this.level.spawn.col, this.level.spawn.row, tileSize);
-    this.playerX = spawnPx.x;
-    this.playerY = spawnPx.y;
-    this.player = this.add.circle(this.playerX, this.playerY, this.radius, 0x22d3ee);
+    // Spawn (S) & Player
+    this.spawnPx = tileCenterPx(this.level.spawn.col, this.level.spawn.row, tileSize);
+    this.playerX = this.spawnPx.x;
+    this.playerY = this.spawnPx.y;
+    this.player = this.add.circle(this.playerX, this.playerY, this.radius, this.playerColor);
     this.player.setStrokeStyle(2, 0xffffff);
 
     this.carriedGemBadge = this.add
       .star(this.playerX, this.playerY - 22, 4, 4, 8, 0xffffff)
       .setVisible(false);
 
-    // Top-left HUD
-    this.add.text(16, 12, `Level 1: ${name}`, {
+    // HUD
+    this.add.text(16, 10, `Level 1: ${name}`, {
       fontFamily: "monospace",
       fontSize: "15px",
       color: "#93c5fd",
     });
 
-    this.statusText = this.add.text(16, 34, "Move to Gem, press E to take it, then reach E", {
+    this.loopText = this.add.text(16, 30, "Loop 1/5", {
       fontFamily: "monospace",
       fontSize: "14px",
+      color: "#38f8ff",
+    });
+
+    this.timerText = this.add
+      .text(mapWidth / 2, 14, "30.0s", {
+        fontFamily: "monospace",
+        fontSize: "20px",
+        color: "#f8fafc",
+      })
+      .setOrigin(0.5, 0);
+
+    this.statusText = this.add.text(16, 50, "", {
+      fontFamily: "monospace",
+      fontSize: "13px",
       color: "#fde047",
     });
 
     if (this.input.keyboard) {
       this.cursors = this.input.keyboard.createCursorKeys();
       this.keyE = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.E);
+      this.keyR = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.R);
       this.wasd = {
         W: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.W),
         A: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.A),
@@ -140,6 +264,8 @@ class HeistScene extends Phaser.Scene {
         D: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.D),
       };
     }
+
+    this.startLoopState(1);
   }
 
   private canOccupy(px: number, py: number): boolean {
@@ -161,20 +287,56 @@ class HeistScene extends Phaser.Scene {
     return true;
   }
 
+  private stepSimulationTick(): void {
+    this.currentRecordingTicks.push({
+      tick: this.currentTickIndex,
+      x: Number(this.playerX.toFixed(1)),
+      y: Number(this.playerY.toFixed(1)),
+      hasGem: this.hasGem,
+      action: this.pendingAction,
+    });
+    this.pendingAction = "none";
+
+    // Replay echoes (echoes cannot take the gem or win)
+    for (const echo of this.activeEchoes) {
+      const frame = echo.recording.ticks[this.currentTickIndex];
+      if (frame) {
+        const prevX = echo.sprite.x;
+        const prevY = echo.sprite.y;
+        echo.sprite.setPosition(frame.x, frame.y);
+        echo.label.setPosition(frame.x, frame.y - 24);
+        if (echo.trail.length > 0) {
+          echo.trail[0].setPosition(prevX, prevY);
+          for (let i = echo.trail.length - 1; i >= 1; i--) {
+            echo.trail[i].setPosition(echo.trail[i - 1].x, echo.trail[i - 1].y);
+          }
+        }
+      }
+    }
+
+    this.currentTickIndex += 1;
+  }
+
   update(time: number, deltaMs: number): void {
-    // Slow gem spin
     if (this.gemSprite && this.gemSprite.visible) {
       this.gemSprite.setAngle(45 + Math.sin(time * 0.003) * 18);
     }
 
-    if (this.levelWon) {
+    if (this.levelFinished) {
       return;
     }
 
     const dt = deltaMs / 1000;
+
+    // End loop early when pressing R
+    if (this.keyR && Phaser.Input.Keyboard.JustDown(this.keyR)) {
+      this.finishCurrentLoop();
+      return;
+    }
+
+    // Move live player
     let dx = 0;
     let dy = 0;
-
     if (this.cursors?.left.isDown || this.wasd?.A.isDown) dx -= 1;
     if (this.cursors?.right.isDown || this.wasd?.D.isDown) dx += 1;
     if (this.cursors?.up.isDown || this.wasd?.W.isDown) dy -= 1;
@@ -197,13 +359,11 @@ class HeistScene extends Phaser.Scene {
     }
 
     this.player.setPosition(this.playerX, this.playerY);
+    this.carriedGemBadge?.setPosition(this.playerX, this.playerY - 22);
 
-    if (this.carriedGemBadge) {
-      this.carriedGemBadge.setPosition(this.playerX, this.playerY - 22);
-    }
-
-    // Take gem with E when within 36 pixels
+    // Take gem with E
     if (!this.hasGem && this.keyE && Phaser.Input.Keyboard.JustDown(this.keyE)) {
+      this.pendingAction = "use";
       const distToGem = Phaser.Math.Distance.Between(
         this.playerX,
         this.playerY,
@@ -219,7 +379,21 @@ class HeistScene extends Phaser.Scene {
       }
     }
 
-    // Win when carrying gem and reaching exit within 28 pixels
+    // Advance timer
+    this.timeLeftSec = Math.max(0, this.timeLeftSec - dt);
+    this.timerText.setText(`${this.timeLeftSec.toFixed(1)}s`);
+    if (this.timeLeftSec <= 5) {
+      this.timerText.setColor("#fb7185");
+    }
+
+    // Step fixed 20Hz simulation ticks
+    this.tickAccumulatorMs += deltaMs;
+    while (this.tickAccumulatorMs >= TICK_INTERVAL_MS) {
+      this.tickAccumulatorMs -= TICK_INTERVAL_MS;
+      this.stepSimulationTick();
+    }
+
+    // Check win condition
     if (this.hasGem) {
       const distToExit = Phaser.Math.Distance.Between(
         this.playerX,
@@ -228,9 +402,16 @@ class HeistScene extends Phaser.Scene {
         this.exitPx.y
       );
       if (distToExit <= 28) {
-        this.levelWon = true;
-        this.statusText.setText("LEVEL 1 COMPLETE! You stole the gem and escaped!").setColor("#38f8ff");
+        this.levelFinished = true;
+        this.statusText
+          .setText(`LEVEL 1 COMPLETE on Loop ${this.loopNumber}!`)
+          .setColor("#38f8ff");
+        return;
       }
+    }
+
+    if (this.timeLeftSec <= 0) {
+      this.finishCurrentLoop();
     }
   }
 }
