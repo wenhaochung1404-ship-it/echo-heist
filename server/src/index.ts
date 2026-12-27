@@ -1,6 +1,9 @@
 ﻿import http from "node:http";
-import { Server } from "colyseus";
-import { WebSocketTransport } from "@colyseus/ws-transport";
+import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const { Server } = require("colyseus");
+const { WebSocketTransport } = require("@colyseus/ws-transport");
 
 const port = Number(process.env.PORT ?? 2567);
 
