@@ -16,7 +16,7 @@
   "links": [
     {
       "source": { "col": 3, "row": 2 },
-      "target": { "col": 13, "row": 2 }
+      "target": { "col": 12, "row": 2 }
     }
   ],
   "hints": [
