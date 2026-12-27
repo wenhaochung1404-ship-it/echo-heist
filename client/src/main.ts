@@ -1,9 +1,13 @@
 ﻿import Phaser from "phaser";
 import level1Data from "../../shared/levels/level1.json";
+import level2Data from "../../shared/levels/level2.json";
 import {
-  isWallAt,
+  isBlockedAt,
+  isDoorOpen,
   parseLevel,
+  pointKey,
   tileCenterPx,
+  type GridPoint,
   type LevelData,
   type ParsedLevel,
 } from "../../shared/src/levelTypes";
@@ -23,8 +27,15 @@ interface ActiveEcho {
   trail: Phaser.GameObjects.Arc[];
 }
 
+const LEVELS: LevelData[] = [level1Data as LevelData, level2Data as LevelData];
+
 class HeistScene extends Phaser.Scene {
+  private levelIndex = 0;
   private level!: ParsedLevel;
+  private worldContainer?: Phaser.GameObjects.Container;
+  private doorsGfx?: Phaser.GameObjects.Graphics;
+  private platesGfx?: Phaser.GameObjects.Graphics;
+  private leversGfx?: Phaser.GameObjects.Graphics;
   private player!: Phaser.GameObjects.Arc;
   private gemSprite?: Phaser.GameObjects.Star;
   private carriedGemBadge?: Phaser.GameObjects.Star;
@@ -33,6 +44,10 @@ class HeistScene extends Phaser.Scene {
   private statusText!: Phaser.GameObjects.Text;
   private rewindOverlay?: Phaser.GameObjects.Graphics;
   private rewindBanner?: Phaser.GameObjects.Text;
+
+  private activePlateKeys = new Set<string>();
+  private toggledLeverKeys = new Set<string>();
+  private openDoorKeys = new Set<string>();
 
   private gemPx = { x: 0, y: 0 };
   private exitPx = { x: 0, y: 0 };
@@ -61,6 +76,8 @@ class HeistScene extends Phaser.Scene {
   private cursors?: Phaser.Types.Input.Keyboard.CursorKeys;
   private keyE?: Phaser.Input.Keyboard.Key;
   private keyR?: Phaser.Input.Keyboard.Key;
+  private key1?: Phaser.Input.Keyboard.Key;
+  private key2?: Phaser.Input.Keyboard.Key;
   private wasd?: {
     W: Phaser.Input.Keyboard.Key;
     A: Phaser.Input.Keyboard.Key;
@@ -80,6 +97,7 @@ class HeistScene extends Phaser.Scene {
     for (let i = 0; i < 12; i++) {
       const angle = (Math.PI * 2 * i) / 12;
       const spark = this.add.circle(x, y, 3, 0xffffff);
+      this.worldContainer?.add(spark);
       this.tweens.add({
         targets: spark,
         x: x + Math.cos(angle) * 32,
@@ -89,6 +107,135 @@ class HeistScene extends Phaser.Scene {
         ease: "Quad.easeOut",
         onComplete: () => spark.destroy(),
       });
+    }
+  }
+
+  private drawDottedLine(
+    gfx: Phaser.GameObjects.Graphics,
+    x1: number,
+    y1: number,
+    x2: number,
+    y2: number,
+    color: number
+  ): void {
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const dist = Math.hypot(dx, dy);
+    const dashLen = 8;
+    const gapLen = 6;
+    const step = dashLen + gapLen;
+    if (dist <= 0) return;
+
+    const ux = dx / dist;
+    const uy = dy / dist;
+    gfx.lineStyle(2, color, 0.65);
+
+    for (let d = 0; d < dist; d += step) {
+      const startX = x1 + ux * d;
+      const startY = y1 + uy * d;
+      const endDist = Math.min(dist, d + dashLen);
+      const endX = x1 + ux * endDist;
+      const endY = y1 + uy * endDist;
+      gfx.lineBetween(startX, startY, endX, endY);
+    }
+  }
+
+  private refreshInteractiveVisuals(): void {
+    const tileSize = this.level.data.tileSize;
+
+    // Update doors
+    this.openDoorKeys.clear();
+    this.doorsGfx?.clear();
+    for (const door of this.level.doors) {
+      const key = pointKey(door);
+      const open = isDoorOpen(this.level, door, this.activePlateKeys, this.toggledLeverKeys);
+      if (open) {
+        this.openDoorKeys.add(key);
+      }
+      const x = door.col * tileSize;
+      const y = door.row * tileSize;
+      if (this.doorsGfx) {
+        if (open) {
+          this.doorsGfx.lineStyle(2, 0x4ade80, 0.55);
+          this.doorsGfx.strokeRect(x + 4, y + 4, tileSize - 8, tileSize - 8);
+        } else {
+          this.doorsGfx.fillStyle(0xf59e0b, 0.85);
+          this.doorsGfx.fillRect(x + 4, y + 4, tileSize - 8, tileSize - 8);
+          this.doorsGfx.lineStyle(2, 0xfde047, 1);
+          this.doorsGfx.strokeRect(x + 4, y + 4, tileSize - 8, tileSize - 8);
+        }
+      }
+    }
+
+    // Update plates
+    this.platesGfx?.clear();
+    for (const plate of this.level.plates) {
+      const pressed = this.activePlateKeys.has(pointKey(plate));
+      const center = tileCenterPx(plate.col, plate.row, tileSize);
+      this.platesGfx?.fillStyle(pressed ? 0x4ade80 : 0xa855f7, pressed ? 0.9 : 0.65);
+      this.platesGfx?.fillRect(center.x - 12, center.y - 12, 24, 24);
+      this.platesGfx?.lineStyle(2, 0xffffff, 0.85);
+      this.platesGfx?.strokeRect(center.x - 12, center.y - 12, 24, 24);
+    }
+
+    // Update levers
+    this.leversGfx?.clear();
+    for (const lever of this.level.levers) {
+      const on = this.toggledLeverKeys.has(pointKey(lever));
+      const center = tileCenterPx(lever.col, lever.row, tileSize);
+      this.leversGfx?.fillStyle(on ? 0x4ade80 : 0xf97316, 0.9);
+      this.leversGfx?.fillCircle(center.x, center.y, 11);
+      this.leversGfx?.lineStyle(2, 0xffffff, 0.9);
+      this.leversGfx?.strokeCircle(center.x, center.y, 11);
+    }
+  }
+
+  private updatePlatesFromEntities(positions: Array<{ x: number; y: number }>): void {
+    const tileSize = this.level.data.tileSize;
+    this.activePlateKeys.clear();
+
+    for (const plate of this.level.plates) {
+      const center = tileCenterPx(plate.col, plate.row, tileSize);
+      const isSteppedOn = positions.some(
+        (pos) => Phaser.Math.Distance.Between(pos.x, pos.y, center.x, center.y) <= tileSize * 0.45
+      );
+      if (isSteppedOn) {
+        this.activePlateKeys.add(pointKey(plate));
+      }
+    }
+  }
+
+  private triggerUseAction(actorX: number, actorY: number, isLivePlayer: boolean): void {
+    const tileSize = this.level.data.tileSize;
+
+    // Toggle nearby lever within 36 px
+    for (const lever of this.level.levers) {
+      const center = tileCenterPx(lever.col, lever.row, tileSize);
+      if (Phaser.Math.Distance.Between(actorX, actorY, center.x, center.y) <= 36) {
+        const key = pointKey(lever);
+        if (this.toggledLeverKeys.has(key)) {
+          this.toggledLeverKeys.delete(key);
+        } else {
+          this.toggledLeverKeys.add(key);
+        }
+      }
+    }
+
+    // Only live players can take the gem
+    if (isLivePlayer && !this.hasGem) {
+      const distToGem = Phaser.Math.Distance.Between(
+        actorX,
+        actorY,
+        this.gemPx.x,
+        this.gemPx.y
+      );
+      if (distToGem <= 36) {
+        this.hasGem = true;
+        this.gemSprite?.setVisible(false);
+        this.carriedGemBadge?.setVisible(true);
+        this.spawnGemBurst(this.gemPx.x, this.gemPx.y);
+        this.statusText.setText("Gem taken! Carry it to the green Exit (E)").setColor("#4ade80");
+      }
     }
   }
 
@@ -114,6 +261,120 @@ class HeistScene extends Phaser.Scene {
     this.activeEchoes = [];
   }
 
+  private buildLevel(idx: number): void {
+    this.levelIndex = idx;
+    this.pastRecordings = [];
+    this.toggledLeverKeys.clear();
+    this.activePlateKeys.clear();
+    this.openDoorKeys.clear();
+
+    this.worldContainer?.destroy();
+    this.worldContainer = this.add.container(0, 0);
+
+    this.level = parseLevel(LEVELS[this.levelIndex]);
+    this.maxLoops = getSoloMaxLoops(this.level.data.id);
+    const { tileSize, name } = this.level.data;
+    const mapWidth = this.level.cols * tileSize;
+    const mapHeight = this.level.rows * tileSize;
+
+    const gfx = this.add.graphics();
+    this.worldContainer.add(gfx);
+
+    // Dark navy floor
+    gfx.fillStyle(0x071024, 1);
+    gfx.fillRect(0, 0, mapWidth, mapHeight);
+
+    // Thin neon blueprint grid lines
+    gfx.lineStyle(1, 0x13294b, 0.7);
+    for (let c = 0; c <= this.level.cols; c++) {
+      const x = c * tileSize;
+      gfx.lineBetween(x, 0, x, mapHeight);
+    }
+    for (let r = 0; r <= this.level.rows; r++) {
+      const y = r * tileSize;
+      gfx.lineBetween(0, y, mapWidth, y);
+    }
+
+    // Glowing walls
+    for (let r = 0; r < this.level.rows; r++) {
+      for (let c = 0; c < this.level.cols; c++) {
+        if (this.level.data.grid[r][c] === "#") {
+          const x = c * tileSize;
+          const y = r * tileSize;
+          gfx.fillStyle(0x0d2240, 1);
+          gfx.fillRect(x + 2, y + 2, tileSize - 4, tileSize - 4);
+          gfx.lineStyle(2, 0x29b6f6, 0.95);
+          gfx.strokeRect(x + 2, y + 2, tileSize - 4, tileSize - 4);
+        }
+      }
+    }
+
+    // Dotted link lines
+    const linksGfx = this.add.graphics();
+    this.worldContainer.add(linksGfx);
+    for (const lnk of this.level.links) {
+      const a = tileCenterPx(lnk.source.col, lnk.source.row, tileSize);
+      const b = tileCenterPx(lnk.target.col, lnk.target.row, tileSize);
+      this.drawDottedLine(linksGfx, a.x, a.y, b.x, b.y, 0xc084fc);
+    }
+
+    this.platesGfx = this.add.graphics();
+    this.leversGfx = this.add.graphics();
+    this.doorsGfx = this.add.graphics();
+    this.worldContainer.add([this.platesGfx, this.leversGfx, this.doorsGfx]);
+
+    // Exit (E)
+    this.exitPx = tileCenterPx(this.level.exitPos.col, this.level.exitPos.row, tileSize);
+    gfx.lineStyle(2, 0x4ade80, 0.9);
+    gfx.strokeRect(this.exitPx.x - 16, this.exitPx.y - 16, 32, 32);
+    const exitLabel = this.add
+      .text(this.exitPx.x, this.exitPx.y, "E", {
+        fontFamily: "monospace",
+        fontSize: "16px",
+        color: "#4ade80",
+      })
+      .setOrigin(0.5);
+    this.worldContainer.add(exitLabel);
+
+    // Gem (G)
+    this.gemPx = tileCenterPx(this.level.gemPos.col, this.level.gemPos.row, tileSize);
+    this.gemSprite = this.add.star(this.gemPx.x, this.gemPx.y, 4, 7, 15, 0xffffff).setAngle(45);
+    this.worldContainer.add(this.gemSprite);
+
+    // Spawn (S) & Player
+    this.spawnPx = tileCenterPx(this.level.spawn.col, this.level.spawn.row, tileSize);
+    this.playerX = this.spawnPx.x;
+    this.playerY = this.spawnPx.y;
+    this.player = this.add.circle(this.playerX, this.playerY, this.radius, this.playerColor);
+    this.player.setStrokeStyle(2, 0xffffff);
+    this.worldContainer.add(this.player);
+
+    this.carriedGemBadge = this.add
+      .star(this.playerX, this.playerY - 22, 4, 4, 8, 0xffffff)
+      .setVisible(false);
+    this.worldContainer.add(this.carriedGemBadge);
+
+    // Rewind scan lines & banner
+    this.rewindOverlay = this.add.graphics().setDepth(20);
+    this.rewindBanner = this.add
+      .text(mapWidth / 2, mapHeight / 2, "", {
+        fontFamily: "monospace",
+        fontSize: "20px",
+        color: "#38f8ff",
+        backgroundColor: "#071024",
+        padding: { x: 14, y: 8 },
+      })
+      .setOrigin(0.5)
+      .setDepth(21)
+      .setVisible(false);
+
+    this.loopText.setText(`Loop 1/${this.maxLoops}`);
+    this.timerText.setText("30.0s").setColor("#f8fafc");
+    this.statusText.setText(`Loaded Level ${this.level.data.id}: ${name} (Press 1 or 2 to switch)`);
+
+    this.startLoopState(1);
+  }
+
   private startLoopState(nextLoopNum: number): void {
     this.loopNumber = nextLoopNum;
     this.timeLeftSec = LOOP_DURATION_SEC;
@@ -126,6 +387,8 @@ class HeistScene extends Phaser.Scene {
     this.isRewinding = false;
     this.rewindElapsedMs = 0;
     this.rewindTicks = [];
+    this.toggledLeverKeys.clear();
+    this.activePlateKeys.clear();
     this.rewindOverlay?.clear();
     this.rewindBanner?.setVisible(false);
 
@@ -157,13 +420,17 @@ class HeistScene extends Phaser.Scene {
         trail.push(dot);
       }
 
+      this.worldContainer?.add([sprite, label, ...trail]);
       this.activeEchoes.push({ recording: rec, sprite, label, trail });
     }
+
+    this.updatePlatesFromEntities([{ x: this.playerX, y: this.playerY }]);
+    this.refreshInteractiveVisuals();
 
     this.loopText.setText(`Loop ${this.loopNumber}/${this.maxLoops}`);
     this.timerText.setText(`${this.timeLeftSec.toFixed(1)}s`).setColor("#f8fafc");
     this.statusText
-      .setText("Grab Gem (E) -> Reach Exit (E) | R ends loop early")
+      .setText(`Lvl ${this.level.data.id} (${this.level.data.name}): E = Use/Gem, R = End loop`)
       .setColor("#fde047");
   }
 
@@ -183,7 +450,6 @@ class HeistScene extends Phaser.Scene {
       return;
     }
 
-    // Begin 2-second rewind
     this.isRewinding = true;
     this.rewindElapsedMs = 0;
     this.rewindTicks = completedRecording.ticks;
@@ -203,7 +469,6 @@ class HeistScene extends Phaser.Scene {
     this.rewindElapsedMs += deltaMs;
     const progress = Math.min(1, this.rewindElapsedMs / this.rewindDurationMs);
 
-    // Reverse motion along the just-finished recording
     if (this.rewindTicks.length > 0) {
       const idx = Math.max(
         0,
@@ -226,115 +491,33 @@ class HeistScene extends Phaser.Scene {
   }
 
   create(): void {
-    this.level = parseLevel(level1Data as LevelData);
-    this.maxLoops = getSoloMaxLoops(this.level.data.id);
-    const { tileSize, name } = this.level.data;
-    const mapWidth = this.level.cols * tileSize;
-    const mapHeight = this.level.rows * tileSize;
-
-    const gfx = this.add.graphics();
-
-    // Dark navy floor
-    gfx.fillStyle(0x071024, 1);
-    gfx.fillRect(0, 0, mapWidth, mapHeight);
-
-    // Thin neon blueprint grid lines
-    gfx.lineStyle(1, 0x13294b, 0.7);
-    for (let c = 0; c <= this.level.cols; c++) {
-      const x = c * tileSize;
-      gfx.lineBetween(x, 0, x, mapHeight);
-    }
-    for (let r = 0; r <= this.level.rows; r++) {
-      const y = r * tileSize;
-      gfx.lineBetween(0, y, mapWidth, y);
-    }
-
-    // Glowing walls
-    for (let r = 0; r < this.level.rows; r++) {
-      for (let c = 0; c < this.level.cols; c++) {
-        if (isWallAt(this.level, c, r)) {
-          const x = c * tileSize;
-          const y = r * tileSize;
-          gfx.fillStyle(0x0d2240, 1);
-          gfx.fillRect(x + 2, y + 2, tileSize - 4, tileSize - 4);
-          gfx.lineStyle(2, 0x29b6f6, 0.95);
-          gfx.strokeRect(x + 2, y + 2, tileSize - 4, tileSize - 4);
-        }
-      }
-    }
-
-    // Exit (E)
-    this.exitPx = tileCenterPx(this.level.exitPos.col, this.level.exitPos.row, tileSize);
-    gfx.lineStyle(2, 0x4ade80, 0.9);
-    gfx.strokeRect(this.exitPx.x - 16, this.exitPx.y - 16, 32, 32);
-    this.add
-      .text(this.exitPx.x, this.exitPx.y, "E", {
-        fontFamily: "monospace",
-        fontSize: "16px",
-        color: "#4ade80",
-      })
-      .setOrigin(0.5);
-
-    // Gem (G)
-    this.gemPx = tileCenterPx(this.level.gemPos.col, this.level.gemPos.row, tileSize);
-    this.gemSprite = this.add.star(this.gemPx.x, this.gemPx.y, 4, 7, 15, 0xffffff).setAngle(45);
-
-    // Spawn (S) & Player
-    this.spawnPx = tileCenterPx(this.level.spawn.col, this.level.spawn.row, tileSize);
-    this.playerX = this.spawnPx.x;
-    this.playerY = this.spawnPx.y;
-    this.player = this.add.circle(this.playerX, this.playerY, this.radius, this.playerColor);
-    this.player.setStrokeStyle(2, 0xffffff);
-
-    this.carriedGemBadge = this.add
-      .star(this.playerX, this.playerY - 22, 4, 4, 8, 0xffffff)
-      .setVisible(false);
-
-    // Rewind scan lines & banner
-    this.rewindOverlay = this.add.graphics().setDepth(20);
-    this.rewindBanner = this.add
-      .text(mapWidth / 2, mapHeight / 2, "", {
-        fontFamily: "monospace",
-        fontSize: "20px",
-        color: "#38f8ff",
-        backgroundColor: "#071024",
-        padding: { x: 14, y: 8 },
-      })
-      .setOrigin(0.5)
-      .setDepth(21)
-      .setVisible(false);
-
-    // HUD
-    this.add.text(16, 10, `Level 1: ${name}`, {
-      fontFamily: "monospace",
-      fontSize: "15px",
-      color: "#93c5fd",
-    });
-
-    this.loopText = this.add.text(16, 30, "Loop 1/5", {
+    this.loopText = this.add.text(16, 26, "Loop 1/5", {
       fontFamily: "monospace",
       fontSize: "14px",
       color: "#38f8ff",
-    });
+    }).setDepth(30);
 
     this.timerText = this.add
-      .text(mapWidth / 2, 14, "30.0s", {
+      .text(480, 12, "30.0s", {
         fontFamily: "monospace",
         fontSize: "20px",
         color: "#f8fafc",
       })
-      .setOrigin(0.5, 0);
+      .setOrigin(0.5, 0)
+      .setDepth(30);
 
-    this.statusText = this.add.text(16, 50, "", {
+    this.statusText = this.add.text(16, 46, "", {
       fontFamily: "monospace",
       fontSize: "13px",
       color: "#fde047",
-    });
+    }).setDepth(30);
 
     if (this.input.keyboard) {
       this.cursors = this.input.keyboard.createCursorKeys();
       this.keyE = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.E);
       this.keyR = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.R);
+      this.key1 = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.ONE);
+      this.key2 = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.TWO);
       this.wasd = {
         W: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.W),
         A: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.A),
@@ -343,22 +526,20 @@ class HeistScene extends Phaser.Scene {
       };
     }
 
-    this.startLoopState(1);
+    this.buildLevel(0);
   }
 
   private canOccupy(px: number, py: number): boolean {
     const tileSize = this.level.data.tileSize;
-    const points = [
-      { x: px - this.radius, y: py - this.radius },
-      { x: px + this.radius, y: py - this.radius },
-      { x: px - this.radius, y: py + this.radius },
-      { x: px + this.radius, y: py + this.radius },
+    const points: GridPoint[] = [
+      { col: Math.floor((px - this.radius) / tileSize), row: Math.floor((py - this.radius) / tileSize) },
+      { col: Math.floor((px + this.radius) / tileSize), row: Math.floor((py - this.radius) / tileSize) },
+      { col: Math.floor((px - this.radius) / tileSize), row: Math.floor((py + this.radius) / tileSize) },
+      { col: Math.floor((px + this.radius) / tileSize), row: Math.floor((py + this.radius) / tileSize) },
     ];
 
     for (const pt of points) {
-      const col = Math.floor(pt.x / tileSize);
-      const row = Math.floor(pt.y / tileSize);
-      if (isWallAt(this.level, col, row)) {
+      if (isBlockedAt(this.level, pt.col, pt.row, this.openDoorKeys)) {
         return false;
       }
     }
@@ -375,6 +556,10 @@ class HeistScene extends Phaser.Scene {
     });
     this.pendingAction = "none";
 
+    const entityPositions: Array<{ x: number; y: number }> = [
+      { x: this.playerX, y: this.playerY },
+    ];
+
     for (const echo of this.activeEchoes) {
       const frame = echo.recording.ticks[this.currentTickIndex];
       if (frame) {
@@ -388,13 +573,29 @@ class HeistScene extends Phaser.Scene {
             echo.trail[i].setPosition(echo.trail[i - 1].x, echo.trail[i - 1].y);
           }
         }
+        if (frame.action === "use") {
+          this.triggerUseAction(frame.x, frame.y, false);
+        }
+        entityPositions.push({ x: frame.x, y: frame.y });
       }
     }
+
+    this.updatePlatesFromEntities(entityPositions);
+    this.refreshInteractiveVisuals();
 
     this.currentTickIndex += 1;
   }
 
   update(time: number, deltaMs: number): void {
+    if (this.key1 && Phaser.Input.Keyboard.JustDown(this.key1)) {
+      this.buildLevel(0);
+      return;
+    }
+    if (this.key2 && Phaser.Input.Keyboard.JustDown(this.key2)) {
+      this.buildLevel(1);
+      return;
+    }
+
     if (this.gemSprite && this.gemSprite.visible) {
       this.gemSprite.setAngle(45 + Math.sin(time * 0.003) * 18);
     }
@@ -441,21 +642,9 @@ class HeistScene extends Phaser.Scene {
     this.player.setPosition(this.playerX, this.playerY);
     this.carriedGemBadge?.setPosition(this.playerX, this.playerY - 22);
 
-    if (!this.hasGem && this.keyE && Phaser.Input.Keyboard.JustDown(this.keyE)) {
+    if (this.keyE && Phaser.Input.Keyboard.JustDown(this.keyE)) {
       this.pendingAction = "use";
-      const distToGem = Phaser.Math.Distance.Between(
-        this.playerX,
-        this.playerY,
-        this.gemPx.x,
-        this.gemPx.y
-      );
-      if (distToGem <= 36) {
-        this.hasGem = true;
-        this.gemSprite?.setVisible(false);
-        this.carriedGemBadge?.setVisible(true);
-        this.spawnGemBurst(this.gemPx.x, this.gemPx.y);
-        this.statusText.setText("Gem taken! Carry it to the green Exit (E)").setColor("#4ade80");
-      }
+      this.triggerUseAction(this.playerX, this.playerY, true);
     }
 
     this.timeLeftSec = Math.max(0, this.timeLeftSec - dt);
@@ -480,7 +669,7 @@ class HeistScene extends Phaser.Scene {
       if (distToExit <= 28) {
         this.levelFinished = true;
         this.statusText
-          .setText(`LEVEL 1 COMPLETE on Loop ${this.loopNumber}!`)
+          .setText(`LEVEL ${this.level.data.id} COMPLETE on Loop ${this.loopNumber}!`)
           .setColor("#38f8ff");
         return;
       }
