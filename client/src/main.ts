@@ -11,9 +11,17 @@ import {
 class HeistScene extends Phaser.Scene {
   private level!: ParsedLevel;
   private player!: Phaser.GameObjects.Arc;
+  private gemSprite?: Phaser.GameObjects.Star;
+  private carriedGemBadge?: Phaser.GameObjects.Star;
+  private statusText!: Phaser.GameObjects.Text;
+  private gemPx = { x: 0, y: 0 };
+  private exitPx = { x: 0, y: 0 };
   private playerX = 0;
   private playerY = 0;
+  private hasGem = false;
+  private levelWon = false;
   private cursors?: Phaser.Types.Input.Keyboard.CursorKeys;
+  private keyE?: Phaser.Input.Keyboard.Key;
   private wasd?: {
     W: Phaser.Input.Keyboard.Key;
     A: Phaser.Input.Keyboard.Key;
@@ -27,7 +35,25 @@ class HeistScene extends Phaser.Scene {
     super("HeistScene");
   }
 
+  private spawnGemBurst(x: number, y: number): void {
+    for (let i = 0; i < 12; i++) {
+      const angle = (Math.PI * 2 * i) / 12;
+      const spark = this.add.circle(x, y, 3, 0xffffff);
+      this.tweens.add({
+        targets: spark,
+        x: x + Math.cos(angle) * 32,
+        y: y + Math.sin(angle) * 32,
+        alpha: 0,
+        duration: 350,
+        ease: "Quad.easeOut",
+        onComplete: () => spark.destroy(),
+      });
+    }
+  }
+
   create(): void {
+    this.hasGem = false;
+    this.levelWon = false;
     this.level = parseLevel(level1Data as LevelData);
     const { tileSize, name } = this.level.data;
     const mapWidth = this.level.cols * tileSize;
@@ -65,11 +91,11 @@ class HeistScene extends Phaser.Scene {
     }
 
     // Exit (E)
-    const exitPx = tileCenterPx(this.level.exitPos.col, this.level.exitPos.row, tileSize);
+    this.exitPx = tileCenterPx(this.level.exitPos.col, this.level.exitPos.row, tileSize);
     gfx.lineStyle(2, 0x4ade80, 0.9);
-    gfx.strokeRect(exitPx.x - 16, exitPx.y - 16, 32, 32);
+    gfx.strokeRect(this.exitPx.x - 16, this.exitPx.y - 16, 32, 32);
     this.add
-      .text(exitPx.x, exitPx.y, "E", {
+      .text(this.exitPx.x, this.exitPx.y, "E", {
         fontFamily: "monospace",
         fontSize: "16px",
         color: "#4ade80",
@@ -77,8 +103,8 @@ class HeistScene extends Phaser.Scene {
       .setOrigin(0.5);
 
     // Gem (G)
-    const gemPx = tileCenterPx(this.level.gemPos.col, this.level.gemPos.row, tileSize);
-    this.add.star(gemPx.x, gemPx.y, 4, 7, 15, 0xffffff).setAngle(45);
+    this.gemPx = tileCenterPx(this.level.gemPos.col, this.level.gemPos.row, tileSize);
+    this.gemSprite = this.add.star(this.gemPx.x, this.gemPx.y, 4, 7, 15, 0xffffff).setAngle(45);
 
     // Player (S) — Player 1 cyan circle
     const spawnPx = tileCenterPx(this.level.spawn.col, this.level.spawn.row, tileSize);
@@ -87,15 +113,26 @@ class HeistScene extends Phaser.Scene {
     this.player = this.add.circle(this.playerX, this.playerY, this.radius, 0x22d3ee);
     this.player.setStrokeStyle(2, 0xffffff);
 
-    // Top-left label
-    this.add.text(16, 12, `Level 1: ${name} — WASD / Arrows to move`, {
+    this.carriedGemBadge = this.add
+      .star(this.playerX, this.playerY - 22, 4, 4, 8, 0xffffff)
+      .setVisible(false);
+
+    // Top-left HUD
+    this.add.text(16, 12, `Level 1: ${name}`, {
       fontFamily: "monospace",
       fontSize: "15px",
       color: "#93c5fd",
     });
 
+    this.statusText = this.add.text(16, 34, "Move to Gem, press E to take it, then reach E", {
+      fontFamily: "monospace",
+      fontSize: "14px",
+      color: "#fde047",
+    });
+
     if (this.input.keyboard) {
       this.cursors = this.input.keyboard.createCursorKeys();
+      this.keyE = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.E);
       this.wasd = {
         W: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.W),
         A: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.A),
@@ -124,7 +161,16 @@ class HeistScene extends Phaser.Scene {
     return true;
   }
 
-  update(_time: number, deltaMs: number): void {
+  update(time: number, deltaMs: number): void {
+    // Slow gem spin
+    if (this.gemSprite && this.gemSprite.visible) {
+      this.gemSprite.setAngle(45 + Math.sin(time * 0.003) * 18);
+    }
+
+    if (this.levelWon) {
+      return;
+    }
+
     const dt = deltaMs / 1000;
     let dx = 0;
     let dy = 0;
@@ -151,6 +197,41 @@ class HeistScene extends Phaser.Scene {
     }
 
     this.player.setPosition(this.playerX, this.playerY);
+
+    if (this.carriedGemBadge) {
+      this.carriedGemBadge.setPosition(this.playerX, this.playerY - 22);
+    }
+
+    // Take gem with E when within 36 pixels
+    if (!this.hasGem && this.keyE && Phaser.Input.Keyboard.JustDown(this.keyE)) {
+      const distToGem = Phaser.Math.Distance.Between(
+        this.playerX,
+        this.playerY,
+        this.gemPx.x,
+        this.gemPx.y
+      );
+      if (distToGem <= 36) {
+        this.hasGem = true;
+        this.gemSprite?.setVisible(false);
+        this.carriedGemBadge?.setVisible(true);
+        this.spawnGemBurst(this.gemPx.x, this.gemPx.y);
+        this.statusText.setText("Gem taken! Carry it to the green Exit (E)").setColor("#4ade80");
+      }
+    }
+
+    // Win when carrying gem and reaching exit within 28 pixels
+    if (this.hasGem) {
+      const distToExit = Phaser.Math.Distance.Between(
+        this.playerX,
+        this.playerY,
+        this.exitPx.x,
+        this.exitPx.y
+      );
+      if (distToExit <= 28) {
+        this.levelWon = true;
+        this.statusText.setText("LEVEL 1 COMPLETE! You stole the gem and escaped!").setColor("#38f8ff");
+      }
+    }
   }
 }
 
