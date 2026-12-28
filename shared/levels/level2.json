@@ -6,8 +6,8 @@
   "grid": [
     "###################",
     "#S....#...........#",
-    "#..P..#.....D...E.#",
-    "#.....#...........#",
+    "#..P..#.........E.#",
+    "#.....#D..........#",
     "#.....######......#",
     "#...........#..G..#",
     "#...........#.....#",
@@ -16,12 +16,12 @@
   "links": [
     {
       "source": { "col": 3, "row": 2 },
-      "target": { "col": 12, "row": 2 }
+      "target": { "col": 7, "row": 3 }
     }
   ],
   "hints": [
-    "Walk to Plate P (left room) and press R to rewind",
-    "Echo #1 stays on P and opens Door D (light green)",
-    "Walk through D, go to (14,3) -> down to Gem G (14,5), press E, then go to E (16,2)"
+    "Stand on Plate P (3,2) and press R to rewind",
+    "Echo #1 holds P so Door D at (7,3) opens",
+    "Walk through D (7,3), go to (14,3) -> down to Gem G (14,5), press E, then go to Exit E (16,2)"
   ]
 }
