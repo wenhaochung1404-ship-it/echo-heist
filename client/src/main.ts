@@ -86,7 +86,7 @@ class HeistScene extends Phaser.Scene {
   };
 
   private readonly speed = 180;
-  private readonly radius = 14;
+  private readonly radius = 11;
   private readonly playerColor = 0x22d3ee;
 
   constructor() {
@@ -572,6 +572,16 @@ class HeistScene extends Phaser.Scene {
 
     this.updatePlatesFromEntities(entityPositions);
     this.refreshInteractiveVisuals();
+
+    const tileSize = this.level.data.tileSize;
+    const col = Math.floor(this.playerX / tileSize);
+    const row = Math.floor(this.playerY / tileSize);
+    const doorStatus = this.openDoorKeys.size > 0 ? "Door OPEN" : "Door CLOSED";
+    if (!this.hasGem && !this.levelFinished) {
+      this.statusText.setText(
+        `Lvl ${this.level.data.id} (${col},${row}) | ${doorStatus} | E = Use/Gem, R = End loop`
+      );
+    }
 
     this.currentTickIndex += 1;
   }
