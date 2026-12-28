@@ -48,6 +48,15 @@ class HeistScene extends Phaser.Scene {
   private rewindOverlay?: Phaser.GameObjects.Graphics;
   private rewindBanner?: Phaser.GameObjects.Text;
 
+  // Touch / Mobile controls state
+  private stickPointerId: number | null = null;
+  private readonly stickOrigin = { x: 110, y: 445 };
+  private readonly stickMaxRadius = 42;
+  private stickVec = { x: 0, y: 0 };
+  private stickBase?: Phaser.GameObjects.Arc;
+  private stickKnob?: Phaser.GameObjects.Arc;
+  private touchActionQueued: "use" | null = null;
+
   private activePlateKeys = new Set<string>();
   private toggledLeverKeys = new Set<string>();
   private openDoorKeys = new Set<string>();
@@ -96,6 +105,124 @@ class HeistScene extends Phaser.Scene {
 
   constructor() {
     super("HeistScene");
+  }
+
+  private createMobileControls(): void {
+    this.input.addPointer(2);
+
+    // Virtual thumbstick (bottom-left)
+    this.stickBase = this.add
+      .circle(this.stickOrigin.x, this.stickOrigin.y, this.stickMaxRadius, 0x0d2240, 0.55)
+      .setStrokeStyle(2, 0x38f8ff, 0.65)
+      .setDepth(35)
+      .setScrollFactor(0);
+
+    this.stickKnob = this.add
+      .circle(this.stickOrigin.x, this.stickOrigin.y, 18, 0x22d3ee, 0.8)
+      .setStrokeStyle(2, 0xffffff, 0.85)
+      .setDepth(36)
+      .setScrollFactor(0);
+
+    const resetStick = () => {
+      this.stickPointerId = null;
+      this.stickVec = { x: 0, y: 0 };
+      this.stickKnob?.setPosition(this.stickOrigin.x, this.stickOrigin.y);
+    };
+
+    const updateStickFromPointer = (ptr: Phaser.Input.Pointer) => {
+      const dx = ptr.x - this.stickOrigin.x;
+      const dy = ptr.y - this.stickOrigin.y;
+      const dist = Math.hypot(dx, dy);
+      const clampedDist = Math.min(dist, this.stickMaxRadius);
+      if (dist > 0.001) {
+        const nx = dx / dist;
+        const ny = dy / dist;
+        this.stickKnob?.setPosition(
+          this.stickOrigin.x + nx * clampedDist,
+          this.stickOrigin.y + ny * clampedDist
+        );
+        const deadzone = 8;
+        if (dist <= deadzone) {
+          this.stickVec = { x: 0, y: 0 };
+        } else {
+          const mag = (clampedDist - deadzone) / (this.stickMaxRadius - deadzone);
+          this.stickVec = { x: nx * mag, y: ny * mag };
+        }
+      } else {
+        resetStick();
+      }
+    };
+
+    this.input.on("pointerdown", (ptr: Phaser.Input.Pointer) => {
+      if (this.stickPointerId === null && ptr.x < 340 && ptr.y > 270) {
+        this.stickPointerId = ptr.id;
+        updateStickFromPointer(ptr);
+      }
+    });
+
+    this.input.on("pointermove", (ptr: Phaser.Input.Pointer) => {
+      if (this.stickPointerId === ptr.id) {
+        updateStickFromPointer(ptr);
+      }
+    });
+
+    this.input.on("pointerup", (ptr: Phaser.Input.Pointer) => {
+      if (this.stickPointerId === ptr.id) {
+        resetStick();
+      }
+    });
+
+    // Touch action buttons (bottom-right)
+    const makeTouchBtn = (
+      x: number,
+      y: number,
+      w: number,
+      h: number,
+      label: string,
+      colorHex: number,
+      onPress: () => void
+    ) => {
+      const bg = this.add
+        .rectangle(x, y, w, h, 0x0d2240, 0.78)
+        .setStrokeStyle(2, colorHex, 0.85)
+        .setDepth(35)
+        .setScrollFactor(0)
+        .setInteractive({ useHandCursor: true });
+
+      const txt = this.add
+        .text(x, y, label, {
+          fontFamily: "monospace",
+          fontSize: "13px",
+          color: "#f8fafc",
+        })
+        .setOrigin(0.5)
+        .setDepth(36)
+        .setScrollFactor(0);
+
+      bg.on("pointerdown", (_ptr: Phaser.Input.Pointer, _lx: number, _ly: number, ev: Phaser.Types.Input.EventData) => {
+        ev.stopPropagation();
+        bg.setFillStyle(colorHex, 0.35);
+        onPress();
+      });
+      bg.on("pointerup", () => bg.setFillStyle(0x0d2240, 0.78));
+      bg.on("pointerout", () => bg.setFillStyle(0x0d2240, 0.78));
+
+      return { bg, txt };
+    };
+
+    makeTouchBtn(885, 465, 92, 48, "USE (E)", 0x4ade80, () => {
+      this.touchActionQueued = "use";
+    });
+    makeTouchBtn(775, 465, 96, 48, "LOOP (R)", 0x38f8ff, () => {
+      this.finishCurrentLoop();
+    });
+    makeTouchBtn(885, 405, 92, 40, "RESET (X)", 0xfb7185, () => {
+      this.setSelectorOpen(false);
+      this.buildLevel(this.levelIndex);
+    });
+    makeTouchBtn(775, 405, 96, 40, "MENU (L)", 0xc084fc, () => {
+      this.setSelectorOpen(!this.selectorVisible);
+    });
   }
 
   private spawnGemBurst(x: number, y: number): void {
@@ -270,7 +397,7 @@ class HeistScene extends Phaser.Scene {
 
   private createLevelSelectorOverlay(): void {
     this.selectorGroup?.destroy();
-    const container = this.add.container(480, 270).setDepth(40).setVisible(false);
+    const container = this.add.container(480, 250).setDepth(40).setVisible(false);
 
     const panel = this.add.rectangle(0, 0, 440, 240, 0x071024, 0.95);
     panel.setStrokeStyle(2, 0x38f8ff, 0.95);
@@ -423,7 +550,7 @@ class HeistScene extends Phaser.Scene {
 
     this.loopText.setText(`Loop 1/${this.maxLoops}`);
     this.timerText.setText("30.0s").setColor("#f8fafc");
-    this.statusText.setText(`Level ${this.level.data.id}: ${name} (X = Reset, L = Menu)`);
+    this.statusText.setText(`Level ${this.level.data.id}: ${name} (Touch or Keys ready)`);
 
     this.startLoopState(1);
   }
@@ -434,6 +561,7 @@ class HeistScene extends Phaser.Scene {
     this.tickAccumulatorMs = 0;
     this.currentTickIndex = 0;
     this.pendingAction = "none";
+    this.touchActionQueued = null;
     this.currentRecordingTicks = [];
     this.hasGem = false;
     this.levelFinished = false;
@@ -566,6 +694,7 @@ class HeistScene extends Phaser.Scene {
     }).setDepth(30);
 
     this.createLevelSelectorOverlay();
+    this.createMobileControls();
 
     if (this.input.keyboard) {
       this.cursors = this.input.keyboard.createCursorKeys();
@@ -647,7 +776,7 @@ class HeistScene extends Phaser.Scene {
     const doorStatus = this.openDoorKeys.size > 0 ? "Door OPEN" : "Door CLOSED";
     if (!this.hasGem && !this.levelFinished) {
       this.statusText.setText(
-        `Lvl ${this.level.data.id} (${col},${row}) | ${doorStatus} | E = Use, R = Loop, X = Reset, L = Menu`
+        `Lvl ${this.level.data.id} (${col},${row}) | ${doorStatus} | Touch/Keys ready`
       );
     }
 
@@ -706,17 +835,17 @@ class HeistScene extends Phaser.Scene {
       return;
     }
 
-    let dx = 0;
-    let dy = 0;
+    let dx = this.stickVec.x;
+    let dy = this.stickVec.y;
     if (this.cursors?.left.isDown || this.wasd?.A.isDown) dx -= 1;
     if (this.cursors?.right.isDown || this.wasd?.D.isDown) dx += 1;
     if (this.cursors?.up.isDown || this.wasd?.W.isDown) dy -= 1;
     if (this.cursors?.down.isDown || this.wasd?.S.isDown) dy += 1;
 
-    if (dx !== 0 && dy !== 0) {
-      const inv = 1 / Math.SQRT2;
-      dx *= inv;
-      dy *= inv;
+    const mag = Math.hypot(dx, dy);
+    if (mag > 1) {
+      dx /= mag;
+      dy /= mag;
     }
 
     const nextX = this.playerX + dx * this.speed * dt;
@@ -732,7 +861,12 @@ class HeistScene extends Phaser.Scene {
     this.player.setPosition(this.playerX, this.playerY);
     this.carriedGemBadge?.setPosition(this.playerX, this.playerY - 22);
 
-    if (this.keyE && Phaser.Input.Keyboard.JustDown(this.keyE)) {
+    const pressedUse =
+      this.touchActionQueued === "use" ||
+      Boolean(this.keyE && Phaser.Input.Keyboard.JustDown(this.keyE));
+    this.touchActionQueued = null;
+
+    if (pressedUse) {
       this.pendingAction = "use";
       this.triggerUseAction(this.playerX, this.playerY, true);
     }
@@ -789,6 +923,10 @@ const config: Phaser.Types.Core.GameConfig = {
   width: 960,
   height: 540,
   backgroundColor: "#060b18",
+  scale: {
+    mode: Phaser.Scale.FIT,
+    autoCenter: Phaser.Scale.CENTER_BOTH,
+  },
   scene: [HeistScene],
 };
 
