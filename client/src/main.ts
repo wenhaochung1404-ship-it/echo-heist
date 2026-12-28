@@ -80,6 +80,7 @@ class HeistScene extends Phaser.Scene {
   private keyE?: Phaser.Input.Keyboard.Key;
   private keyR?: Phaser.Input.Keyboard.Key;
   private keyL?: Phaser.Input.Keyboard.Key;
+  private keyX?: Phaser.Input.Keyboard.Key;
   private key1?: Phaser.Input.Keyboard.Key;
   private key2?: Phaser.Input.Keyboard.Key;
   private wasd?: {
@@ -308,7 +309,7 @@ class HeistScene extends Phaser.Scene {
     });
 
     const footer = this.add
-      .text(0, 88, "Tip: You can also press 1 or 2 anytime", {
+      .text(0, 88, "Press 1/2 to switch, X to reset level", {
         fontFamily: "monospace",
         fontSize: "12px",
         color: "#93c5fd",
@@ -422,7 +423,7 @@ class HeistScene extends Phaser.Scene {
 
     this.loopText.setText(`Loop 1/${this.maxLoops}`);
     this.timerText.setText("30.0s").setColor("#f8fafc");
-    this.statusText.setText(`Level ${this.level.data.id}: ${name} (L = Level Menu)`);
+    this.statusText.setText(`Level ${this.level.data.id}: ${name} (X = Reset, L = Menu)`);
 
     this.startLoopState(1);
   }
@@ -482,7 +483,7 @@ class HeistScene extends Phaser.Scene {
     this.loopText.setText(`Loop ${this.loopNumber}/${this.maxLoops}`);
     this.timerText.setText(`${this.timeLeftSec.toFixed(1)}s`).setColor("#f8fafc");
     this.statusText
-      .setText(`Lvl ${this.level.data.id} (${this.level.data.name}): E = Use/Gem, R = End loop, L = Menu`)
+      .setText(`Lvl ${this.level.data.id} (${this.level.data.name}): E = Use, R = Loop, X = Reset, L = Menu`)
       .setColor("#fde047");
   }
 
@@ -498,7 +499,7 @@ class HeistScene extends Phaser.Scene {
 
     if (this.loopNumber >= this.maxLoops) {
       this.levelFinished = true;
-      this.statusText.setText("OUT OF TIME LOOPS!").setColor("#f87171");
+      this.statusText.setText("OUT OF TIME LOOPS! Press X to reset level").setColor("#f87171");
       return;
     }
 
@@ -571,6 +572,7 @@ class HeistScene extends Phaser.Scene {
       this.keyE = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.E);
       this.keyR = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.R);
       this.keyL = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.L);
+      this.keyX = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.X);
       this.key1 = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.ONE);
       this.key2 = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.TWO);
       this.wasd = {
@@ -645,7 +647,7 @@ class HeistScene extends Phaser.Scene {
     const doorStatus = this.openDoorKeys.size > 0 ? "Door OPEN" : "Door CLOSED";
     if (!this.hasGem && !this.levelFinished) {
       this.statusText.setText(
-        `Lvl ${this.level.data.id} (${col},${row}) | ${doorStatus} | E = Use/Gem, R = Loop, L = Menu`
+        `Lvl ${this.level.data.id} (${col},${row}) | ${doorStatus} | E = Use, R = Loop, X = Reset, L = Menu`
       );
     }
 
@@ -655,6 +657,12 @@ class HeistScene extends Phaser.Scene {
   update(time: number, deltaMs: number): void {
     if (this.keyL && Phaser.Input.Keyboard.JustDown(this.keyL)) {
       this.setSelectorOpen(!this.selectorVisible);
+      return;
+    }
+
+    if (this.keyX && Phaser.Input.Keyboard.JustDown(this.keyX)) {
+      this.setSelectorOpen(false);
+      this.buildLevel(this.levelIndex);
       return;
     }
 
@@ -750,16 +758,19 @@ class HeistScene extends Phaser.Scene {
       );
       if (distToExit <= 28) {
         this.levelFinished = true;
+        const parTag = this.loopNumber <= this.level.data.parLoops ? "UNDER/AT PAR!" : "OVER PAR";
         if (this.levelIndex + 1 < LEVELS.length) {
           this.statusText
-            .setText(`LEVEL ${this.level.data.id} COMPLETE! Advancing to Level ${LEVELS[this.levelIndex + 1].id}...`)
+            .setText(
+              `LVL ${this.level.data.id} DONE in ${this.loopNumber} loop(s) [${parTag}] -> Next...`
+            )
             .setColor("#38f8ff");
           this.levelWinTimer = this.time.delayedCall(1500, () => {
             this.buildLevel(this.levelIndex + 1);
           });
         } else {
           this.statusText
-            .setText(`ALL CURRENT LEVELS COMPLETE! (Press L for Level Menu)`)
+            .setText(`ALL LEVELS COMPLETE! (${this.loopNumber}/${this.level.data.parLoops} par) | X = Reset`)
             .setColor("#38f8ff");
         }
         return;
