@@ -29,7 +29,7 @@ interface ActiveEcho {
 
 const LEVELS: LevelData[] = [level1Data as LevelData, level2Data as LevelData];
 
-function detectTouchDevice(): boolean {
+function detectHardwareTouch(): boolean {
   if (typeof window === "undefined") return false;
   const hasTouchPoints = (navigator.maxTouchPoints ?? 0) > 0;
   const coarsePointer =
@@ -60,7 +60,8 @@ class HeistScene extends Phaser.Scene {
   private rewindBanner?: Phaser.GameObjects.Text;
 
   // Device & Touch / Mobile controls state
-  private isTouchDevice = false;
+  private hasHardwareTouch = false;
+  private showTouchControls = false;
   private stickPointerId: number | null = null;
   private stickOrigin = { x: 110, y: 445 };
   private readonly stickMaxRadius = 40;
@@ -126,17 +127,20 @@ class HeistScene extends Phaser.Scene {
 
   private applyResponsiveLayout(viewW: number, viewH: number): void {
     const isPortrait = viewH > viewW;
+    const isNarrowMobileView = viewW <= 600 || isPortrait;
+    this.showTouchControls = this.hasHardwareTouch || isNarrowMobileView;
+
     const mapW = this.level ? this.level.cols * this.level.data.tileSize : 912;
     const mapH = this.level ? this.level.rows * this.level.data.tileSize : 384;
 
-    this.stickBase?.setVisible(this.isTouchDevice);
-    this.stickKnob?.setVisible(this.isTouchDevice);
+    this.stickBase?.setVisible(this.showTouchControls);
+    this.stickKnob?.setVisible(this.showTouchControls);
     for (const btn of this.touchButtons) {
-      btn.bg.setVisible(this.isTouchDevice);
-      btn.txt.setVisible(this.isTouchDevice);
+      btn.bg.setVisible(this.showTouchControls);
+      btn.txt.setVisible(this.showTouchControls);
     }
 
-    if (!this.isTouchDevice) {
+    if (!this.showTouchControls) {
       this.guideText
         ?.setText(
           "Use WASD to move • Press E to pick up gems • Carry it to the green box (E) • R = Loop, X = Reset, L = Menu"
@@ -148,10 +152,9 @@ class HeistScene extends Phaser.Scene {
     }
 
     if (isPortrait) {
-      // Vertical mode: fit 100% of map width without clipping left/right, centered in middle
       const sidePad = 14;
       const topHudHeight = 64;
-      const controlsHeight = this.isTouchDevice ? 155 : 44;
+      const controlsHeight = this.showTouchControls ? 155 : 44;
       const availW = Math.max(180, viewW - sidePad * 2);
       const availH = Math.max(140, viewH - topHudHeight - controlsHeight - 16);
       const scale = Math.min(availW / mapW, availH / mapH);
@@ -162,7 +165,7 @@ class HeistScene extends Phaser.Scene {
       this.rewindOverlay?.setScale(scale).setPosition(worldX, worldY);
       this.rewindBanner?.setPosition(viewW / 2, worldY + (mapH * scale) / 2);
 
-      if (this.isTouchDevice) {
+      if (this.showTouchControls) {
         const stickY = Math.min(viewH - 62, worldY + mapH * scale + 66);
         this.stickOrigin = { x: Math.max(66, viewW * 0.2), y: stickY };
         this.stickBase?.setPosition(this.stickOrigin.x, this.stickOrigin.y);
@@ -185,9 +188,8 @@ class HeistScene extends Phaser.Scene {
         }
       }
     } else {
-      // Landscape / Web mode: full screen, with bottom clearance so buttons never overlap map
       const topPad = 64;
-      const bottomControlsBand = this.isTouchDevice ? 112 : 44;
+      const bottomControlsBand = this.showTouchControls ? 112 : 44;
       const sidePad = 24;
       const availW = Math.max(200, viewW - sidePad * 2);
       const availH = Math.max(160, viewH - topPad - bottomControlsBand);
@@ -199,7 +201,7 @@ class HeistScene extends Phaser.Scene {
       this.rewindOverlay?.setScale(scale).setPosition(worldX, worldY);
       this.rewindBanner?.setPosition(viewW / 2, worldY + (mapH * scale) / 2);
 
-      if (this.isTouchDevice) {
+      if (this.showTouchControls) {
         const stickY = viewH - 56;
         this.stickOrigin = { x: Math.max(76, viewW * 0.1), y: stickY };
         this.stickBase?.setPosition(this.stickOrigin.x, this.stickOrigin.y);
@@ -262,7 +264,7 @@ class HeistScene extends Phaser.Scene {
     };
 
     const updateStickFromPointer = (ptr: Phaser.Input.Pointer) => {
-      if (!this.isTouchDevice) return;
+      if (!this.showTouchControls) return;
       const dx = ptr.x - this.stickOrigin.x;
       const dy = ptr.y - this.stickOrigin.y;
       const dist = Math.hypot(dx, dy);
@@ -287,7 +289,7 @@ class HeistScene extends Phaser.Scene {
     };
 
     this.input.on("pointerdown", (ptr: Phaser.Input.Pointer) => {
-      if (!this.isTouchDevice) return;
+      if (!this.showTouchControls) return;
       const nearStick =
         Math.hypot(ptr.x - this.stickOrigin.x, ptr.y - this.stickOrigin.y) <=
         this.stickMaxRadius * 2.3;
@@ -298,7 +300,7 @@ class HeistScene extends Phaser.Scene {
     });
 
     this.input.on("pointermove", (ptr: Phaser.Input.Pointer) => {
-      if (!this.isTouchDevice) return;
+      if (!this.showTouchControls) return;
       if (this.stickPointerId === ptr.id) {
         updateStickFromPointer(ptr);
       }
@@ -829,7 +831,7 @@ class HeistScene extends Phaser.Scene {
   }
 
   create(): void {
-    this.isTouchDevice = detectTouchDevice();
+    this.hasHardwareTouch = detectHardwareTouch();
 
     this.loopText = this.add
       .text(16, 14, "Loop 1/5", {
@@ -1015,8 +1017,8 @@ class HeistScene extends Phaser.Scene {
       return;
     }
 
-    let dx = this.isTouchDevice ? this.stickVec.x : 0;
-    let dy = this.isTouchDevice ? this.stickVec.y : 0;
+    let dx = this.showTouchControls ? this.stickVec.x : 0;
+    let dy = this.showTouchControls ? this.stickVec.y : 0;
     if (this.cursors?.left.isDown || this.wasd?.A.isDown) dx -= 1;
     if (this.cursors?.right.isDown || this.wasd?.D.isDown) dx += 1;
     if (this.cursors?.up.isDown || this.wasd?.W.isDown) dy -= 1;
