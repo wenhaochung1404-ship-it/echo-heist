@@ -42,6 +42,9 @@ class HeistScene extends Phaser.Scene {
   private loopText!: Phaser.GameObjects.Text;
   private timerText!: Phaser.GameObjects.Text;
   private statusText!: Phaser.GameObjects.Text;
+  private selectorGroup?: Phaser.GameObjects.Container;
+  private selectorVisible = false;
+  private levelWinTimer?: Phaser.Time.TimerEvent;
   private rewindOverlay?: Phaser.GameObjects.Graphics;
   private rewindBanner?: Phaser.GameObjects.Text;
 
@@ -76,6 +79,7 @@ class HeistScene extends Phaser.Scene {
   private cursors?: Phaser.Types.Input.Keyboard.CursorKeys;
   private keyE?: Phaser.Input.Keyboard.Key;
   private keyR?: Phaser.Input.Keyboard.Key;
+  private keyL?: Phaser.Input.Keyboard.Key;
   private key1?: Phaser.Input.Keyboard.Key;
   private key2?: Phaser.Input.Keyboard.Key;
   private wasd?: {
@@ -258,7 +262,66 @@ class HeistScene extends Phaser.Scene {
     this.activeEchoes = [];
   }
 
+  private setSelectorOpen(open: boolean): void {
+    this.selectorVisible = open;
+    this.selectorGroup?.setVisible(open);
+  }
+
+  private createLevelSelectorOverlay(): void {
+    this.selectorGroup?.destroy();
+    const container = this.add.container(480, 270).setDepth(40).setVisible(false);
+
+    const panel = this.add.rectangle(0, 0, 440, 240, 0x071024, 0.95);
+    panel.setStrokeStyle(2, 0x38f8ff, 0.95);
+    container.add(panel);
+
+    const title = this.add
+      .text(0, -86, "SELECT LEVEL (Press L to toggle)", {
+        fontFamily: "monospace",
+        fontSize: "16px",
+        color: "#38f8ff",
+      })
+      .setOrigin(0.5);
+    container.add(title);
+
+    LEVELS.forEach((lvl, idx) => {
+      const y = -28 + idx * 54;
+      const btnBg = this.add
+        .rectangle(0, y, 360, 40, 0x0d2240, 1)
+        .setStrokeStyle(1.5, 0x29b6f6, 0.9)
+        .setInteractive({ useHandCursor: true });
+
+      const btnLabel = this.add
+        .text(0, y, `[${idx + 1}] Level ${lvl.id}: ${lvl.name} (Par ${lvl.parLoops})`, {
+          fontFamily: "monospace",
+          fontSize: "13px",
+          color: "#f8fafc",
+        })
+        .setOrigin(0.5);
+
+      btnBg.on("pointerdown", () => {
+        this.setSelectorOpen(false);
+        this.buildLevel(idx);
+      });
+
+      container.add([btnBg, btnLabel]);
+    });
+
+    const footer = this.add
+      .text(0, 88, "Tip: You can also press 1 or 2 anytime", {
+        fontFamily: "monospace",
+        fontSize: "12px",
+        color: "#93c5fd",
+      })
+      .setOrigin(0.5);
+    container.add(footer);
+
+    this.selectorGroup = container;
+  }
+
   private buildLevel(idx: number): void {
+    this.levelWinTimer?.remove();
+    this.levelWinTimer = undefined;
     this.levelIndex = idx;
     this.pastRecordings = [];
     this.toggledLeverKeys.clear();
@@ -359,7 +422,7 @@ class HeistScene extends Phaser.Scene {
 
     this.loopText.setText(`Loop 1/${this.maxLoops}`);
     this.timerText.setText("30.0s").setColor("#f8fafc");
-    this.statusText.setText(`Loaded Level ${this.level.data.id}: ${name} (Press 1 or 2 to switch)`);
+    this.statusText.setText(`Level ${this.level.data.id}: ${name} (L = Level Menu)`);
 
     this.startLoopState(1);
   }
@@ -419,7 +482,7 @@ class HeistScene extends Phaser.Scene {
     this.loopText.setText(`Loop ${this.loopNumber}/${this.maxLoops}`);
     this.timerText.setText(`${this.timeLeftSec.toFixed(1)}s`).setColor("#f8fafc");
     this.statusText
-      .setText(`Lvl ${this.level.data.id} (${this.level.data.name}): E = Use/Gem, R = End loop`)
+      .setText(`Lvl ${this.level.data.id} (${this.level.data.name}): E = Use/Gem, R = End loop, L = Menu`)
       .setColor("#fde047");
   }
 
@@ -501,10 +564,13 @@ class HeistScene extends Phaser.Scene {
       color: "#fde047",
     }).setDepth(30);
 
+    this.createLevelSelectorOverlay();
+
     if (this.input.keyboard) {
       this.cursors = this.input.keyboard.createCursorKeys();
       this.keyE = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.E);
       this.keyR = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.R);
+      this.keyL = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.L);
       this.key1 = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.ONE);
       this.key2 = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.TWO);
       this.wasd = {
@@ -579,7 +645,7 @@ class HeistScene extends Phaser.Scene {
     const doorStatus = this.openDoorKeys.size > 0 ? "Door OPEN" : "Door CLOSED";
     if (!this.hasGem && !this.levelFinished) {
       this.statusText.setText(
-        `Lvl ${this.level.data.id} (${col},${row}) | ${doorStatus} | E = Use/Gem, R = End loop`
+        `Lvl ${this.level.data.id} (${col},${row}) | ${doorStatus} | E = Use/Gem, R = Loop, L = Menu`
       );
     }
 
@@ -587,6 +653,22 @@ class HeistScene extends Phaser.Scene {
   }
 
   update(time: number, deltaMs: number): void {
+    if (this.keyL && Phaser.Input.Keyboard.JustDown(this.keyL)) {
+      this.setSelectorOpen(!this.selectorVisible);
+      return;
+    }
+
+    if (this.selectorVisible) {
+      if (this.key1 && Phaser.Input.Keyboard.JustDown(this.key1)) {
+        this.setSelectorOpen(false);
+        this.buildLevel(0);
+      } else if (this.key2 && Phaser.Input.Keyboard.JustDown(this.key2)) {
+        this.setSelectorOpen(false);
+        this.buildLevel(1);
+      }
+      return;
+    }
+
     if (this.key1 && Phaser.Input.Keyboard.JustDown(this.key1)) {
       this.buildLevel(0);
       return;
@@ -668,9 +750,18 @@ class HeistScene extends Phaser.Scene {
       );
       if (distToExit <= 28) {
         this.levelFinished = true;
-        this.statusText
-          .setText(`LEVEL ${this.level.data.id} COMPLETE on Loop ${this.loopNumber}!`)
-          .setColor("#38f8ff");
+        if (this.levelIndex + 1 < LEVELS.length) {
+          this.statusText
+            .setText(`LEVEL ${this.level.data.id} COMPLETE! Advancing to Level ${LEVELS[this.levelIndex + 1].id}...`)
+            .setColor("#38f8ff");
+          this.levelWinTimer = this.time.delayedCall(1500, () => {
+            this.buildLevel(this.levelIndex + 1);
+          });
+        } else {
+          this.statusText
+            .setText(`ALL CURRENT LEVELS COMPLETE! (Press L for Level Menu)`)
+            .setColor("#38f8ff");
+        }
         return;
       }
     }
