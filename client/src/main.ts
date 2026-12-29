@@ -167,7 +167,9 @@ class HeistScene extends Phaser.Scene {
     btn.txt.setColor("#e2e8f0");
   }
 
-  private applyResponsiveLayout(viewW: number, viewH: number): void {
+  private applyResponsiveLayout(rawW?: number, rawH?: number): void {
+    const viewW = rawW ?? this.scale.width;
+    const viewH = rawH ?? this.scale.height;
     const isPortrait = viewH > viewW;
     const isNarrowMobileView = viewW <= 600 || isPortrait;
     this.showTouchControls = this.hasHardwareTouch || isNarrowMobileView;
@@ -210,7 +212,7 @@ class HeistScene extends Phaser.Scene {
       if (this.showTouchControls) {
         this.stickMaxRadius = 38;
         this.stickBase?.setRadius(this.stickMaxRadius);
-        const stickY = Math.min(viewH - 58, worldY + mapH * scale + 64);
+        const stickY = Math.min(viewH - 64, worldY + mapH * scale + 64);
         this.stickOrigin = { x: Math.max(62, viewW * 0.19), y: stickY };
         this.stickBase?.setPosition(this.stickOrigin.x, this.stickOrigin.y);
         if (this.stickPointerId === null) {
@@ -232,9 +234,8 @@ class HeistScene extends Phaser.Scene {
         }
       }
     } else {
-      // Landscape mode: leave clean room at bottom so thumbstick & all 4 buttons stay 100% visible
-      const topPad = 56;
-      const bottomControlsBand = this.showTouchControls ? 88 : 40;
+      const topPad = 54;
+      const bottomControlsBand = this.showTouchControls ? 96 : 40;
       const sidePad = 24;
       const availW = Math.max(200, viewW - sidePad * 2);
       const availH = Math.max(110, viewH - topPad - bottomControlsBand);
@@ -247,18 +248,17 @@ class HeistScene extends Phaser.Scene {
       this.rewindBanner?.setPosition(viewW / 2, worldY + (mapH * scale) / 2);
 
       if (this.showTouchControls) {
-        this.stickMaxRadius = 30;
+        this.stickMaxRadius = 26;
         this.stickBase?.setRadius(this.stickMaxRadius);
-        const rowY = Math.max(36, viewH - 36);
-        this.stickOrigin = { x: Math.max(54, viewW * 0.11), y: rowY };
+        const rowY = Math.max(32, viewH - 44);
+        this.stickOrigin = { x: Math.max(52, viewW * 0.1), y: rowY };
         this.stickBase?.setPosition(this.stickOrigin.x, this.stickOrigin.y);
         if (this.stickPointerId === null) {
           this.stickKnob?.setPosition(this.stickOrigin.x, this.stickOrigin.y);
         }
 
-        // Single clean horizontal row on bottom-right so nothing gets clipped vertically
         const gap = 82;
-        const b4X = viewW - 46;
+        const b4X = viewW - 48;
         const b3X = b4X - gap;
         const b2X = b3X - gap;
         const b1X = b2X - gap;
@@ -292,7 +292,7 @@ class HeistScene extends Phaser.Scene {
       .setScrollFactor(0);
 
     this.stickKnob = this.add
-      .circle(this.stickOrigin.x, this.stickOrigin.y, 15, 0x22d3ee, 0.55)
+      .circle(this.stickOrigin.x, this.stickOrigin.y, 14, 0x22d3ee, 0.55)
       .setStrokeStyle(2, 0xffffff, 0.65)
       .setDepth(36)
       .setScrollFactor(0);
@@ -1036,6 +1036,15 @@ class HeistScene extends Phaser.Scene {
       this.createBriefingScreen();
       this.applyResponsiveLayout(gameSize.width, gameSize.height);
     });
+
+    if (typeof window !== "undefined") {
+      window.addEventListener("orientationchange", () => {
+        setTimeout(() => {
+          this.scale.refresh();
+          this.applyResponsiveLayout(this.scale.width, this.scale.height);
+        }, 120);
+      });
+    }
 
     this.buildLevel(0);
   }
