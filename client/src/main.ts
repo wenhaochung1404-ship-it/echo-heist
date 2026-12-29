@@ -191,9 +191,9 @@ class HeistScene extends Phaser.Scene {
     if (isPortrait) {
       const sidePad = 14;
       const topHudHeight = 64;
-      const controlsHeight = this.showTouchControls ? 128 : 44;
+      const controlsHeight = this.showTouchControls ? 190 : 44;
       const availW = Math.max(180, viewW - sidePad * 2);
-      const availH = Math.max(140, viewH - topHudHeight - controlsHeight - 16);
+      const availH = Math.max(130, viewH - topHudHeight - controlsHeight - 16);
       const scale = Math.min(availW / mapW, availH / mapH);
       const worldX = (viewW - mapW * scale) / 2;
       const worldY = topHudHeight + (availH - mapH * scale) / 2;
@@ -203,17 +203,20 @@ class HeistScene extends Phaser.Scene {
       this.rewindBanner?.setPosition(viewW / 2, worldY + (mapH * scale) / 2);
 
       if (this.showTouchControls) {
+        const mapBottomY = worldY + mapH * scale;
         this.stickMaxRadius = 34;
         this.stickBase?.setRadius(this.stickMaxRadius);
-        const stickY = Math.min(viewH - 86, worldY + mapH * scale + 52);
-        this.defaultStickOrigin = { x: Math.max(56, viewW * 0.16), y: stickY };
+
+        // Float the controls up right beneath the map instead of sticking to the bottom edge
+        const stickY = Math.min(viewH - 145, mapBottomY + 56);
+        this.defaultStickOrigin = { x: Math.max(58, viewW * 0.17), y: stickY };
         if (this.stickPointerId === null) {
           this.stickOrigin = { ...this.defaultStickOrigin };
           this.stickBase?.setPosition(this.stickOrigin.x, this.stickOrigin.y);
           this.stickKnob?.setPosition(this.stickOrigin.x, this.stickOrigin.y);
         }
 
-        const btnRowY = Math.max(44, viewH - 34);
+        const btnRowY = Math.min(viewH - 96, stickY + 62);
         const gap = 8;
         const cellW = Math.min(92, Math.max(68, Math.floor((viewW - 32 - gap * 2) / 3)));
         this.position1x3Centered(viewW / 2, btnRowY, cellW, 30, gap);
