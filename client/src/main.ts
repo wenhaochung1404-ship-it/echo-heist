@@ -230,11 +230,11 @@ class HeistScene extends Phaser.Scene {
         }
       }
     } else {
-      const topPad = 64;
-      const bottomControlsBand = this.showTouchControls ? 112 : 44;
-      const sidePad = 24;
+      const topPad = 60;
+      const bottomControlsBand = this.showTouchControls ? 104 : 44;
+      const sidePad = 20;
       const availW = Math.max(200, viewW - sidePad * 2);
-      const availH = Math.max(160, viewH - topPad - bottomControlsBand);
+      const availH = Math.max(140, viewH - topPad - bottomControlsBand);
       const scale = Math.min(availW / mapW, availH / mapH);
       const worldX = (viewW - mapW * scale) / 2;
       const worldY = topPad + (availH - mapH * scale) / 2;
@@ -244,17 +244,17 @@ class HeistScene extends Phaser.Scene {
       this.rewindBanner?.setPosition(viewW / 2, worldY + (mapH * scale) / 2);
 
       if (this.showTouchControls) {
-        const stickY = viewH - 56;
-        this.stickOrigin = { x: Math.max(76, viewW * 0.1), y: stickY };
+        const botY = Math.max(66, viewH - 26);
+        const topY = Math.max(24, botY - 42);
+        const stickY = Math.max(52, viewH - 48);
+        this.stickOrigin = { x: Math.max(64, viewW * 0.1), y: stickY };
         this.stickBase?.setPosition(this.stickOrigin.x, this.stickOrigin.y);
         if (this.stickPointerId === null) {
           this.stickKnob?.setPosition(this.stickOrigin.x, this.stickOrigin.y);
         }
 
-        const rightX = viewW - 64;
-        const midX = viewW - 172;
-        const botY = viewH - 34;
-        const topY = viewH - 82;
+        const rightX = Math.max(150, viewW - 58);
+        const midX = Math.max(58, rightX - 96);
 
         for (const btn of this.touchButtons) {
           let bx = rightX;
@@ -408,17 +408,17 @@ class HeistScene extends Phaser.Scene {
       this.touchButtons.push(entry);
     };
 
-    makeTouchBtn("pick", 94, 40, "PICK (E)", 0x4ade80, () => {
+    makeTouchBtn("pick", 86, 34, "PICK (E)", 0x4ade80, () => {
       this.touchActionQueued = "use";
     });
-    makeTouchBtn("loop", 94, 40, "LOOP (R)", 0x38f8ff, () => {
+    makeTouchBtn("loop", 86, 34, "LOOP (R)", 0x38f8ff, () => {
       this.finishCurrentLoop();
     });
-    makeTouchBtn("reset", 94, 36, "RESET (X)", 0xfb7185, () => {
+    makeTouchBtn("reset", 86, 32, "RESET (X)", 0xfb7185, () => {
       this.setSelectorOpen(false);
       this.buildLevel(this.levelIndex);
     });
-    makeTouchBtn("menu", 94, 36, "MENU (L)", 0xc084fc, () => {
+    makeTouchBtn("menu", 86, 32, "MENU (L)", 0xc084fc, () => {
       this.setSelectorOpen(!this.selectorVisible);
     });
   }
