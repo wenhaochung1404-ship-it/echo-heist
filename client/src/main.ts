@@ -53,6 +53,8 @@ class HeistScene extends Phaser.Scene {
   private timerText!: Phaser.GameObjects.Text;
   private statusText!: Phaser.GameObjects.Text;
   private guideText!: Phaser.GameObjects.Text;
+  private briefingGroup?: Phaser.GameObjects.Container;
+  private briefingVisible = true;
   private selectorGroup?: Phaser.GameObjects.Container;
   private selectorVisible = false;
   private levelWinTimer?: Phaser.Time.TimerEvent;
@@ -71,8 +73,14 @@ class HeistScene extends Phaser.Scene {
   private touchButtons: Array<{
     bg: Phaser.GameObjects.Rectangle;
     txt: Phaser.GameObjects.Text;
-    role: "use" | "loop" | "reset" | "menu";
+    role: "pick" | "loop" | "reset" | "menu";
+    colorHex: number;
   }> = [];
+  private pickButtonRef?: {
+    bg: Phaser.GameObjects.Rectangle;
+    txt: Phaser.GameObjects.Text;
+    colorHex: number;
+  };
   private touchActionQueued: "use" | null = null;
 
   private activePlateKeys = new Set<string>();
@@ -108,6 +116,8 @@ class HeistScene extends Phaser.Scene {
   private keyR?: Phaser.Input.Keyboard.Key;
   private keyL?: Phaser.Input.Keyboard.Key;
   private keyX?: Phaser.Input.Keyboard.Key;
+  private keyEnter?: Phaser.Input.Keyboard.Key;
+  private keySpace?: Phaser.Input.Keyboard.Key;
   private key1?: Phaser.Input.Keyboard.Key;
   private key2?: Phaser.Input.Keyboard.Key;
   private wasd?: {
@@ -123,6 +133,38 @@ class HeistScene extends Phaser.Scene {
 
   constructor() {
     super("HeistScene");
+  }
+
+  private updatePickButtonProximity(): void {
+    if (!this.pickButtonRef) return;
+    const nearGem =
+      !this.hasGem &&
+      Phaser.Math.Distance.Between(this.playerX, this.playerY, this.gemPx.x, this.gemPx.y) <= 38;
+
+    if (nearGem) {
+      this.pickButtonRef.bg.setFillStyle(0x4ade80, 1);
+      this.pickButtonRef.bg.setAlpha(1);
+      this.pickButtonRef.txt.setColor("#06101f");
+    } else {
+      this.pickButtonRef.bg.setFillStyle(0x0d2240, 0.22);
+      this.pickButtonRef.bg.setAlpha(0.55);
+      this.pickButtonRef.txt.setColor("#cbd5e1");
+    }
+  }
+
+  private applyTransparentButtonStyle(btn: {
+    bg: Phaser.GameObjects.Rectangle;
+    txt: Phaser.GameObjects.Text;
+    role: "pick" | "loop" | "reset" | "menu";
+    colorHex: number;
+  }): void {
+    if (btn.role === "pick") {
+      this.updatePickButtonProximity();
+      return;
+    }
+    btn.bg.setFillStyle(0x0d2240, 0.22);
+    btn.bg.setAlpha(0.58);
+    btn.txt.setColor("#e2e8f0");
   }
 
   private applyResponsiveLayout(viewW: number, viewH: number): void {
@@ -143,7 +185,7 @@ class HeistScene extends Phaser.Scene {
     if (!this.showTouchControls) {
       this.guideText
         ?.setText(
-          "Use WASD to move • Press E to pick up gems • Carry it to the green box (E) • R = Loop, X = Reset, L = Menu"
+          "Use WASD to move • Press E to pick up gems • Carry it to the green exit (E) • R = Loop, X = Reset, L = Menu"
         )
         .setPosition(viewW / 2, viewH - 22)
         .setVisible(true);
@@ -180,9 +222,9 @@ class HeistScene extends Phaser.Scene {
 
         for (const btn of this.touchButtons) {
           const bx =
-            btn.role === "use" || btn.role === "reset" ? rightColX : leftColX;
+            btn.role === "pick" || btn.role === "reset" ? rightColX : leftColX;
           const by =
-            btn.role === "use" || btn.role === "loop" ? botRowY : topRowY;
+            btn.role === "pick" || btn.role === "loop" ? botRowY : topRowY;
           btn.bg.setPosition(bx, by);
           btn.txt.setPosition(bx, by);
         }
@@ -217,7 +259,7 @@ class HeistScene extends Phaser.Scene {
         for (const btn of this.touchButtons) {
           let bx = rightX;
           let by = botY;
-          if (btn.role === "use") {
+          if (btn.role === "pick") {
             bx = rightX;
             by = botY;
           } else if (btn.role === "loop") {
@@ -240,20 +282,21 @@ class HeistScene extends Phaser.Scene {
     this.statusText?.setWordWrapWidth(viewW - 32);
     this.guideText?.setWordWrapWidth(viewW - 32);
     this.selectorGroup?.setPosition(viewW / 2, viewH / 2);
+    this.briefingGroup?.setPosition(viewW / 2, viewH / 2);
   }
 
   private createMobileControls(): void {
     this.input.addPointer(2);
 
     this.stickBase = this.add
-      .circle(this.stickOrigin.x, this.stickOrigin.y, this.stickMaxRadius, 0x0d2240, 0.55)
-      .setStrokeStyle(2, 0x38f8ff, 0.65)
+      .circle(this.stickOrigin.x, this.stickOrigin.y, this.stickMaxRadius, 0x0d2240, 0.25)
+      .setStrokeStyle(2, 0x38f8ff, 0.45)
       .setDepth(35)
       .setScrollFactor(0);
 
     this.stickKnob = this.add
-      .circle(this.stickOrigin.x, this.stickOrigin.y, 17, 0x22d3ee, 0.8)
-      .setStrokeStyle(2, 0xffffff, 0.85)
+      .circle(this.stickOrigin.x, this.stickOrigin.y, 17, 0x22d3ee, 0.55)
+      .setStrokeStyle(2, 0xffffff, 0.65)
       .setDepth(36)
       .setScrollFactor(0);
 
@@ -264,7 +307,7 @@ class HeistScene extends Phaser.Scene {
     };
 
     const updateStickFromPointer = (ptr: Phaser.Input.Pointer) => {
-      if (!this.showTouchControls) return;
+      if (!this.showTouchControls || this.briefingVisible) return;
       const dx = ptr.x - this.stickOrigin.x;
       const dy = ptr.y - this.stickOrigin.y;
       const dist = Math.hypot(dx, dy);
@@ -289,7 +332,7 @@ class HeistScene extends Phaser.Scene {
     };
 
     this.input.on("pointerdown", (ptr: Phaser.Input.Pointer) => {
-      if (!this.showTouchControls) return;
+      if (!this.showTouchControls || this.briefingVisible) return;
       const nearStick =
         Math.hypot(ptr.x - this.stickOrigin.x, ptr.y - this.stickOrigin.y) <=
         this.stickMaxRadius * 2.3;
@@ -300,7 +343,7 @@ class HeistScene extends Phaser.Scene {
     });
 
     this.input.on("pointermove", (ptr: Phaser.Input.Pointer) => {
-      if (!this.showTouchControls) return;
+      if (!this.showTouchControls || this.briefingVisible) return;
       if (this.stickPointerId === ptr.id) {
         updateStickFromPointer(ptr);
       }
@@ -313,7 +356,7 @@ class HeistScene extends Phaser.Scene {
     });
 
     const makeTouchBtn = (
-      role: "use" | "loop" | "reset" | "menu",
+      role: "pick" | "loop" | "reset" | "menu",
       w: number,
       h: number,
       label: string,
@@ -321,8 +364,9 @@ class HeistScene extends Phaser.Scene {
       onPress: () => void
     ) => {
       const bg = this.add
-        .rectangle(0, 0, w, h, 0x0d2240, 0.82)
-        .setStrokeStyle(2, colorHex, 0.85)
+        .rectangle(0, 0, w, h, 0x0d2240, 0.22)
+        .setAlpha(0.58)
+        .setStrokeStyle(2, colorHex, 0.75)
         .setDepth(35)
         .setScrollFactor(0)
         .setInteractive({ useHandCursor: true });
@@ -331,11 +375,16 @@ class HeistScene extends Phaser.Scene {
         .text(0, 0, label, {
           fontFamily: "monospace",
           fontSize: "12px",
-          color: "#f8fafc",
+          color: "#e2e8f0",
         })
         .setOrigin(0.5)
         .setDepth(36)
         .setScrollFactor(0);
+
+      const entry = { bg, txt, role, colorHex };
+      if (role === "pick") {
+        this.pickButtonRef = { bg, txt, colorHex };
+      }
 
       bg.on(
         "pointerdown",
@@ -345,30 +394,121 @@ class HeistScene extends Phaser.Scene {
           _ly: number,
           ev: Phaser.Types.Input.EventData
         ) => {
+          if (this.briefingVisible) return;
           ev.stopPropagation();
-          bg.setFillStyle(colorHex, 0.35);
+          bg.setFillStyle(colorHex, 0.92);
+          bg.setAlpha(1);
+          txt.setColor("#06101f");
           onPress();
         }
       );
-      bg.on("pointerup", () => bg.setFillStyle(0x0d2240, 0.82));
-      bg.on("pointerout", () => bg.setFillStyle(0x0d2240, 0.82));
+      bg.on("pointerup", () => this.applyTransparentButtonStyle(entry));
+      bg.on("pointerout", () => this.applyTransparentButtonStyle(entry));
 
-      this.touchButtons.push({ bg, txt, role });
+      this.touchButtons.push(entry);
     };
 
-    makeTouchBtn("use", 92, 40, "USE (E)", 0x4ade80, () => {
+    makeTouchBtn("pick", 94, 40, "PICK (E)", 0x4ade80, () => {
       this.touchActionQueued = "use";
     });
     makeTouchBtn("loop", 94, 40, "LOOP (R)", 0x38f8ff, () => {
       this.finishCurrentLoop();
     });
-    makeTouchBtn("reset", 92, 36, "RESET (X)", 0xfb7185, () => {
+    makeTouchBtn("reset", 94, 36, "RESET (X)", 0xfb7185, () => {
       this.setSelectorOpen(false);
       this.buildLevel(this.levelIndex);
     });
     makeTouchBtn("menu", 94, 36, "MENU (L)", 0xc084fc, () => {
       this.setSelectorOpen(!this.selectorVisible);
     });
+  }
+
+  private createBriefingScreen(): void {
+    this.briefingGroup?.destroy();
+    const w = Math.min(480, this.scale.width - 28);
+    const h = Math.min(420, this.scale.height - 32);
+
+    const container = this.add
+      .container(this.scale.width / 2, this.scale.height / 2)
+      .setDepth(50)
+      .setScrollFactor(0)
+      .setVisible(this.briefingVisible);
+
+    const backdrop = this.add
+      .rectangle(0, 0, this.scale.width * 2, this.scale.height * 2, 0x040914, 0.86)
+      .setInteractive();
+    container.add(backdrop);
+
+    const card = this.add
+      .rectangle(0, 0, w, h, 0x071329, 0.98)
+      .setStrokeStyle(2, 0x38f8ff, 0.95);
+    container.add(card);
+
+    const accentBar = this.add.rectangle(0, -h / 2 + 4, w - 4, 5, 0x22d3ee, 0.9);
+    container.add(accentBar);
+
+    const badge = this.add
+      .text(0, -h / 2 + 26, "ECHO HEIST // TACTICAL BRIEFING", {
+        fontFamily: "monospace",
+        fontSize: "12px",
+        color: "#38f8ff",
+      })
+      .setOrigin(0.5);
+    container.add(badge);
+
+    const title = this.add
+      .text(0, -h / 2 + 52, "HOW TO PULL OFF THE HEIST", {
+        fontFamily: "monospace",
+        fontSize: "18px",
+        color: "#f8fafc",
+      })
+      .setOrigin(0.5);
+    container.add(title);
+
+    const bullets = [
+      "1. MOVE: Use WASD / Arrows (or left stick on mobile).",
+      "2. STEAL GEM: Walk to the white star & press E / PICK.",
+      "3. ESCAPE: Carry the gem to the green E exit box.",
+      "4. TIME LOOPS: Press R to rewind—past echoes hold",
+      "   plates and switches open for your next run.",
+    ];
+
+    bullets.forEach((line, idx) => {
+      const txt = this.add
+        .text(-w / 2 + 26, -h / 2 + 86 + idx * 34, line, {
+          fontFamily: "monospace",
+          fontSize: "12.5px",
+          color: idx === 3 || idx === 4 ? "#c4b5fd" : "#e2e8f0",
+          wordWrap: { width: w - 52 },
+        })
+        .setOrigin(0, 0.5);
+      container.add(txt);
+    });
+
+    const startBtn = this.add
+      .rectangle(0, h / 2 - 42, Math.min(220, w - 60), 42, 0x22d3ee, 0.22)
+      .setStrokeStyle(2, 0x38f8ff, 1)
+      .setInteractive({ useHandCursor: true });
+
+    const startLabel = this.add
+      .text(0, h / 2 - 42, "START HEIST", {
+        fontFamily: "monospace",
+        fontSize: "14px",
+        color: "#38f8ff",
+      })
+      .setOrigin(0.5);
+
+    const dismissBriefing = () => {
+      this.briefingVisible = false;
+      this.briefingGroup?.setVisible(false);
+    };
+
+    startBtn.on("pointerover", () => startBtn.setFillStyle(0x22d3ee, 0.38));
+    startBtn.on("pointerout", () => startBtn.setFillStyle(0x22d3ee, 0.22));
+    startBtn.on("pointerdown", dismissBriefing);
+
+    container.add([startBtn, startLabel]);
+    this.briefingGroup = container;
   }
 
   private spawnGemBurst(x: number, y: number): void {
@@ -504,11 +644,12 @@ class HeistScene extends Phaser.Scene {
         this.gemPx.x,
         this.gemPx.y
       );
-      if (distToGem <= 36) {
+      if (distToGem <= 38) {
         this.hasGem = true;
         this.gemSprite?.setVisible(false);
         this.carriedGemBadge?.setVisible(true);
         this.spawnGemBurst(this.gemPx.x, this.gemPx.y);
+        this.updatePickButtonProximity();
         this.statusText.setText("Gem taken! Carry it to the green Exit (E)").setColor("#4ade80");
       }
     }
@@ -766,6 +907,7 @@ class HeistScene extends Phaser.Scene {
 
     this.updatePlatesFromEntities([{ x: this.playerX, y: this.playerY }]);
     this.refreshInteractiveVisuals();
+    this.updatePickButtonProximity();
 
     this.loopText.setText(`Loop ${this.loopNumber}/${this.maxLoops}`);
     this.timerText.setText(`${this.timeLeftSec.toFixed(1)}s`).setColor("#f8fafc");
@@ -775,7 +917,7 @@ class HeistScene extends Phaser.Scene {
   }
 
   private finishCurrentLoop(): void {
-    if (this.levelFinished || this.isRewinding) return;
+    if (this.levelFinished || this.isRewinding || this.briefingVisible) return;
 
     const completedRecording: LoopRecording = {
       loopNumber: this.loopNumber,
@@ -873,6 +1015,7 @@ class HeistScene extends Phaser.Scene {
 
     this.createLevelSelectorOverlay();
     this.createMobileControls();
+    this.createBriefingScreen();
 
     if (this.input.keyboard) {
       this.cursors = this.input.keyboard.createCursorKeys();
@@ -880,6 +1023,8 @@ class HeistScene extends Phaser.Scene {
       this.keyR = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.R);
       this.keyL = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.L);
       this.keyX = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.X);
+      this.keyEnter = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.ENTER);
+      this.keySpace = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE);
       this.key1 = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.ONE);
       this.key2 = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.TWO);
       this.wasd = {
@@ -891,6 +1036,7 @@ class HeistScene extends Phaser.Scene {
     }
 
     this.scale.on("resize", (gameSize: Phaser.Structs.Size) => {
+      this.createBriefingScreen();
       this.applyResponsiveLayout(gameSize.width, gameSize.height);
     });
 
@@ -966,6 +1112,17 @@ class HeistScene extends Phaser.Scene {
   }
 
   update(time: number, deltaMs: number): void {
+    if (this.briefingVisible) {
+      if (
+        (this.keyEnter && Phaser.Input.Keyboard.JustDown(this.keyEnter)) ||
+        (this.keySpace && Phaser.Input.Keyboard.JustDown(this.keySpace))
+      ) {
+        this.briefingVisible = false;
+        this.briefingGroup?.setVisible(false);
+      }
+      return;
+    }
+
     if (this.keyL && Phaser.Input.Keyboard.JustDown(this.keyL)) {
       this.setSelectorOpen(!this.selectorVisible);
       return;
@@ -1042,6 +1199,7 @@ class HeistScene extends Phaser.Scene {
 
     this.player.setPosition(this.playerX, this.playerY);
     this.carriedGemBadge?.setPosition(this.playerX, this.playerY - 22);
+    this.updatePickButtonProximity();
 
     const pressedUse =
       this.touchActionQueued === "use" ||
