@@ -1,6 +1,12 @@
 ﻿import Phaser from "phaser";
 import level1Data from "../../shared/levels/level1.json";
 import level2Data from "../../shared/levels/level2.json";
+import level3Data from "../../shared/levels/level3.json";
+import level4Data from "../../shared/levels/level4.json";
+import level5Data from "../../shared/levels/level5.json";
+import level6Data from "../../shared/levels/level6.json";
+import level7Data from "../../shared/levels/level7.json";
+import level8Data from "../../shared/levels/level8.json";
 import {
   isBlockedAt,
   isDoorOpen,
@@ -27,7 +33,16 @@ interface ActiveEcho {
   trail: Phaser.GameObjects.Arc[];
 }
 
-const LEVELS: LevelData[] = [level1Data as LevelData, level2Data as LevelData];
+const LEVELS: LevelData[] = [
+  level1Data as LevelData,
+  level2Data as LevelData,
+  level3Data as LevelData,
+  level4Data as LevelData,
+  level5Data as LevelData,
+  level6Data as LevelData,
+  level7Data as LevelData,
+  level8Data as LevelData,
+];
 
 function detectHardwareTouch(): boolean {
   if (typeof window === "undefined") return false;
@@ -113,8 +128,7 @@ class HeistScene extends Phaser.Scene {
   private keyX?: Phaser.Input.Keyboard.Key;
   private keyEnter?: Phaser.Input.Keyboard.Key;
   private keySpace?: Phaser.Input.Keyboard.Key;
-  private key1?: Phaser.Input.Keyboard.Key;
-  private key2?: Phaser.Input.Keyboard.Key;
+  private numberKeys: Phaser.Input.Keyboard.Key[] = [];
   private wasd?: {
     W: Phaser.Input.Keyboard.Key;
     A: Phaser.Input.Keyboard.Key;
@@ -207,7 +221,6 @@ class HeistScene extends Phaser.Scene {
         this.stickMaxRadius = 34;
         this.stickBase?.setRadius(this.stickMaxRadius);
 
-        // Float the controls up right beneath the map instead of sticking to the bottom edge
         const stickY = Math.min(viewH - 145, mapBottomY + 56);
         this.defaultStickOrigin = { x: Math.max(58, viewW * 0.17), y: stickY };
         if (this.stickPointerId === null) {
@@ -652,43 +665,50 @@ class HeistScene extends Phaser.Scene {
 
   private createLevelSelectorOverlay(): void {
     this.selectorGroup?.destroy();
+    const panelW = Math.min(500, this.scale.width - 24);
+    const panelH = Math.min(340, this.scale.height - 40);
     const container = this.add
       .container(this.scale.width / 2, this.scale.height / 2)
       .setDepth(40)
       .setVisible(false);
 
-    const panel = this.add.rectangle(
-      0,
-      0,
-      Math.min(420, this.scale.width - 32),
-      240,
-      0x071024,
-      0.96
-    );
+    const panel = this.add.rectangle(0, 0, panelW, panelH, 0x071024, 0.96);
     panel.setStrokeStyle(2, 0x38f8ff, 0.95);
     container.add(panel);
 
     const title = this.add
-      .text(0, -86, "SELECT LEVEL (Press L to toggle)", {
+      .text(0, -panelH / 2 + 26, "SELECT LEVEL (1-8) • L to close", {
         fontFamily: "monospace",
-        fontSize: "15px",
+        fontSize: "14px",
         color: "#38f8ff",
       })
       .setOrigin(0.5);
     container.add(title);
 
+    const cols = 2;
+    const gapX = 12;
+    const gapY = 12;
+    const btnW = Math.floor((panelW - 40 - gapX) / cols);
+    const btnH = 44;
+    const startY = -panelH / 2 + 78;
+
     LEVELS.forEach((lvl, idx) => {
-      const y = -28 + idx * 54;
+      const col = idx % cols;
+      const row = Math.floor(idx / cols);
+      const x = (col === 0 ? -1 : 1) * (btnW / 2 + gapX / 2);
+      const y = startY + row * (btnH + gapY);
+
       const btnBg = this.add
-        .rectangle(0, y, Math.min(350, this.scale.width - 64), 40, 0x0d2240, 1)
-        .setStrokeStyle(1.5, 0x29b6f6, 0.9)
+        .rectangle(x, y, btnW, btnH, 0x0d2240, 1)
+        .setStrokeStyle(1.5, idx === this.levelIndex ? 0x4ade80 : 0x29b6f6, 0.9)
         .setInteractive({ useHandCursor: true });
 
       const btnLabel = this.add
-        .text(0, y, `[${idx + 1}] Level ${lvl.id}: ${lvl.name} (Par ${lvl.parLoops})`, {
+        .text(x, y, `[${idx + 1}] ${lvl.name}\nPar ${lvl.parLoops}`, {
           fontFamily: "monospace",
-          fontSize: "13px",
+          fontSize: "11px",
           color: "#f8fafc",
+          align: "center",
         })
         .setOrigin(0.5);
 
@@ -701,9 +721,9 @@ class HeistScene extends Phaser.Scene {
     });
 
     const footer = this.add
-      .text(0, 88, "Press 1/2 to switch, X to reset level", {
+      .text(0, panelH / 2 - 22, "Press X to reset current level", {
         fontFamily: "monospace",
-        fontSize: "12px",
+        fontSize: "11px",
         color: "#93c5fd",
       })
       .setOrigin(0.5);
@@ -991,8 +1011,16 @@ class HeistScene extends Phaser.Scene {
       this.keyX = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.X);
       this.keyEnter = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.ENTER);
       this.keySpace = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE);
-      this.key1 = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.ONE);
-      this.key2 = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.TWO);
+      this.numberKeys = [
+        this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.ONE),
+        this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.TWO),
+        this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.THREE),
+        this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.FOUR),
+        this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.FIVE),
+        this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.SIX),
+        this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.SEVEN),
+        this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.EIGHT),
+      ];
       this.wasd = {
         W: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.W),
         A: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.A),
@@ -1109,23 +1137,16 @@ class HeistScene extends Phaser.Scene {
       return;
     }
 
-    if (this.selectorVisible) {
-      if (this.key1 && Phaser.Input.Keyboard.JustDown(this.key1)) {
+    for (let i = 0; i < this.numberKeys.length; i++) {
+      const k = this.numberKeys[i];
+      if (k && Phaser.Input.Keyboard.JustDown(k) && i < LEVELS.length) {
         this.setSelectorOpen(false);
-        this.buildLevel(0);
-      } else if (this.key2 && Phaser.Input.Keyboard.JustDown(this.key2)) {
-        this.setSelectorOpen(false);
-        this.buildLevel(1);
+        this.buildLevel(i);
+        return;
       }
-      return;
     }
 
-    if (this.key1 && Phaser.Input.Keyboard.JustDown(this.key1)) {
-      this.buildLevel(0);
-      return;
-    }
-    if (this.key2 && Phaser.Input.Keyboard.JustDown(this.key2)) {
-      this.buildLevel(1);
+    if (this.selectorVisible) {
       return;
     }
 
