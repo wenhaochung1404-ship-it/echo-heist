@@ -26,6 +26,12 @@ import {
   type RecordedTick,
 } from "../../shared/src/loopTypes";
 import { sfx } from "./soundEffects";
+import { SharedLoopClient } from "./loopSync";
+import {
+  decodeLoopShareCode,
+  encodeLoopShareCode,
+  type LoopSyncMessage,
+} from "../../shared/src/loopSync";
 
 interface ActiveEcho {
   recording: LoopRecording;
@@ -144,6 +150,10 @@ class HeistScene extends Phaser.Scene {
   private keyL?: Phaser.Input.Keyboard.Key;
   private keyX?: Phaser.Input.Keyboard.Key;
   private keyM?: Phaser.Input.Keyboard.Key;
+  private keyC?: Phaser.Input.Keyboard.Key;
+  private keyV?: Phaser.Input.Keyboard.Key;
+  private syncClient?: SharedLoopClient;
+  private syncText?: Phaser.GameObjects.Text;
   private keyEnter?: Phaser.Input.Keyboard.Key;
   private keySpace?: Phaser.Input.Keyboard.Key;
   private numberKeys: Phaser.Input.Keyboard.Key[] = [];
@@ -912,7 +922,7 @@ class HeistScene extends Phaser.Scene {
     this.selectorGroup = container;
   }
 
-  private buildLevel(idx: number): void {
+  private buildLevel(idx: number, broadcastReset = true): void {
     this.hideSummaryCard();
     this.resetStick();
     this.levelWinTimer?.remove();
@@ -1023,6 +1033,10 @@ class HeistScene extends Phaser.Scene {
     this.startLoopState(1);
     this.statusText.setText(`Level ${this.level.data.id}: ${name}`);
     this.applyResponsiveLayout(this.scale.width, this.scale.height);
+    if (broadcastReset) {
+      this.syncClient?.sendLevelReset(this.levelIndex);
+    }
+
   }
 
   private startLoopState(nextLoopNum: number): void {
@@ -1102,6 +1116,7 @@ class HeistScene extends Phaser.Scene {
       ticks: [...this.currentRecordingTicks],
     };
     this.pastRecordings.push(completedRecording);
+    this.syncClient?.sendLoopRecorded(this.levelIndex, completedRecording);
 
     if (this.loopNumber >= this.maxLoops) {
       this.levelFinished = true;
@@ -1227,6 +1242,8 @@ class HeistScene extends Phaser.Scene {
       this.keyL = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.L);
       this.keyX = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.X);
       this.keyM = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.M);
+      this.keyC = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.C);
+      this.keyV = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.V);
       this.keyEnter = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.ENTER);
       this.keySpace = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE);
       this.numberKeys = [
@@ -1268,7 +1285,55 @@ class HeistScene extends Phaser.Scene {
       sfx.unlock();
     });
 
-    this.buildLevel(0);
+    this.syncText = this.add
+      .text(this.scale.width - 16, 12, "Sync: HEIST1", {
+        fontFamily: "monospace",
+        fontSize: "12px",
+        color: "#c084fc",
+      })
+      .setOrigin(1, 0)
+      .setDepth(30)
+      .setScrollFactor(0);
+
+    this.syncClient = new SharedLoopClient("HEIST1");
+    this.syncClient.onMessage((msg: LoopSyncMessage) => {
+      if (msg.type === "join_room") {
+        if (this.pastRecordings.length > 0 && msg.levelIndex === this.levelIndex) {
+          this.syncClient?.sendFullSync(this.levelIndex, this.pastRecordings);
+        }
+      } else if (msg.type === "sync_state") {
+        if (msg.levelIndex === this.levelIndex && msg.recordings.length > this.pastRecordings.length) {
+          this.pastRecordings = [...msg.recordings];
+          this.startLoopState(this.loopNumber);
+          this.statusText
+            .setText(Synced  echo loop(s) from room )
+            .setColor("#c084fc");
+        }
+      } else if (msg.type === "loop_recorded") {
+        if (msg.levelIndex === this.levelIndex) {
+          const exists = this.pastRecordings.some(
+            (r) => r.loopNumber === msg.recording.loopNumber && r.ticks.length === msg.recording.ticks.length
+          );
+          if (!exists) {
+            this.pastRecordings.push(msg.recording);
+            this.startLoopState(this.loopNumber);
+            this.statusText
+              .setText(New echo loop # synced from !)
+              .setColor("#c084fc");
+          }
+        }
+      } else if (msg.type === "reset_level") {
+        if (msg.levelIndex === this.levelIndex) {
+          this.buildLevel(msg.levelIndex, false);
+          this.statusText
+            .setText(Level reset synced from room )
+            .setColor("#c084fc");
+        }
+      }
+    });
+
+    this.buildLevel(0, false);
+    this.syncClient.sendJoin(0);
   }
 
   private canOccupy(px: number, py: number): boolean {
@@ -1367,6 +1432,43 @@ class HeistScene extends Phaser.Scene {
         sfx.unlock();
         sfx.playUiClick();
         this.currentSummary.onPrimary();
+      }
+      return;
+    }
+
+    if (this.keyC && Phaser.Input.Keyboard.JustDown(this.keyC)) {
+      sfx.unlock();
+      const code = encodeLoopShareCode(
+        this.syncClient?.roomCode ?? "HEIST1",
+        this.levelIndex,
+        this.pastRecordings
+      );
+      if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+        void navigator.clipboard.writeText(code).catch(() => {});
+      }
+      this.statusText
+        .setText(Copied Loop Share Code ( loop(s))! Press V to import.)
+        .setColor("#c084fc");
+      return;
+    }
+
+    if (this.keyV && Phaser.Input.Keyboard.JustDown(this.keyV)) {
+      sfx.unlock();
+      const input = typeof window !== "undefined" ? window.prompt("Paste Loop Share Code:") : null;
+      if (input) {
+        const decoded = decodeLoopShareCode(input);
+        if (decoded && decoded.levelIndex < LEVELS.length) {
+          this.syncClient?.setRoom(decoded.roomCode);
+          this.syncText?.setText(Sync: );
+          this.buildLevel(decoded.levelIndex, false);
+          this.pastRecordings = [...decoded.recordings];
+          this.startLoopState(1);
+          this.statusText
+            .setText(Imported  echo loop(s) into Lvl !)
+            .setColor("#4ade80");
+        } else {
+          this.statusText.setText("Invalid Loop Share Code").setColor("#fb7185");
+        }
       }
       return;
     }
@@ -1561,3 +1663,4 @@ const config: Phaser.Types.Core.GameConfig = {
 };
 
 new Phaser.Game(config);
+
