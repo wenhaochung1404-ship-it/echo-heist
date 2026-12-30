@@ -149,6 +149,7 @@ class HeistScene extends Phaser.Scene {
   private keyM?: Phaser.Input.Keyboard.Key;
   private keyC?: Phaser.Input.Keyboard.Key;
   private keyV?: Phaser.Input.Keyboard.Key;
+  private keyU?: Phaser.Input.Keyboard.Key;
   private syncClient?: SharedLoopClient;
   private syncText?: Phaser.GameObjects.Text;
   private keyEnter?: Phaser.Input.Keyboard.Key;
@@ -1019,6 +1020,7 @@ class HeistScene extends Phaser.Scene {
       this.keyM = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.M);
       this.keyC = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.C);
       this.keyV = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.V);
+      this.keyU = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.U);
       this.keyEnter = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.ENTER);
       this.keySpace = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE);
       this.numberKeys = [
@@ -1224,6 +1226,25 @@ class HeistScene extends Phaser.Scene {
       this.statusText
         .setText("Copied Loop Share Code (" + this.pastRecordings.length + " loop(s))! Press V to import.")
         .setColor("#c084fc");
+      return;
+    }
+
+    if (this.keyU && Phaser.Input.Keyboard.JustDown(this.keyU)) {
+      sfx.unlock();
+      const currentRoom = this.syncClient?.roomCode ?? "HEIST1";
+      const nextRoom =
+        typeof window !== "undefined"
+          ? window.prompt("Enter Sync Room Code (e.g. HEIST1, ROOM2):", currentRoom)
+          : null;
+      if (nextRoom && nextRoom.trim().length > 0) {
+        const cleanRoom = nextRoom.trim().toUpperCase().slice(0, 12);
+        this.syncClient?.setRoom(cleanRoom);
+        this.syncText?.setText("Sync: " + cleanRoom);
+        this.syncClient?.sendJoin(this.levelIndex);
+        this.statusText
+          .setText("Switched to room " + cleanRoom + " — waiting for sync")
+          .setColor("#c084fc");
+      }
       return;
     }
 
@@ -1438,6 +1459,7 @@ const config: Phaser.Types.Core.GameConfig = {
 };
 
 new Phaser.Game(config);
+
 
 
 
