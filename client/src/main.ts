@@ -106,6 +106,8 @@ class HeistScene extends Phaser.Scene {
   private playerY = 0;
   private hasGem = false;
   private levelFinished = false;
+  private moveSoundCooldownMs = 0;
+  private footstepCounter = 0;
 
   private isRewinding = false;
   private rewindElapsedMs = 0;
@@ -794,6 +796,8 @@ class HeistScene extends Phaser.Scene {
     this.toggledLeverKeys.clear();
     this.activePlateKeys.clear();
     this.openDoorKeys.clear();
+    this.moveSoundCooldownMs = 0;
+    this.footstepCounter = 0;
 
     this.worldContainer?.destroy();
     this.worldContainer = this.add.container(0, 0);
@@ -914,6 +918,7 @@ class HeistScene extends Phaser.Scene {
     this.activePlateKeys.clear();
     this.rewindOverlay?.clear();
     this.rewindBanner?.setVisible(false);
+    this.moveSoundCooldownMs = 0;
 
     this.playerX = this.spawnPx.x;
     this.playerY = this.spawnPx.y;
@@ -1249,6 +1254,9 @@ class HeistScene extends Phaser.Scene {
       dy /= mag;
     }
 
+    const startX = this.playerX;
+    const startY = this.playerY;
+
     const nextX = this.playerX + dx * this.speed * dt;
     if (this.canOccupy(nextX, this.playerY)) {
       this.playerX = nextX;
@@ -1257,6 +1265,14 @@ class HeistScene extends Phaser.Scene {
     const nextY = this.playerY + dy * this.speed * dt;
     if (this.canOccupy(this.playerX, nextY)) {
       this.playerY = nextY;
+    }
+
+    const movedDist = Math.hypot(this.playerX - startX, this.playerY - startY);
+    this.moveSoundCooldownMs = Math.max(0, this.moveSoundCooldownMs - deltaMs);
+    if (movedDist > 0.25 && mag > 0.08 && this.moveSoundCooldownMs <= 0) {
+      sfx.unlock();
+      sfx.playFootstep(this.footstepCounter++);
+      this.moveSoundCooldownMs = 160;
     }
 
     this.player.setPosition(this.playerX, this.playerY);

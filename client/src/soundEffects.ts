@@ -52,6 +52,11 @@
     osc.stop(now + durationSec + 0.02);
   }
 
+  public playFootstep(stepIndex = 0): void {
+    const pitchBoost = stepIndex % 2 === 0 ? 1.0 : 1.08;
+    this.playTone(155 * pitchBoost, 82 * pitchBoost, 0.045, "triangle", 0.032);
+  }
+
   public playUiClick(): void {
     this.playTone(520, 680, 0.06, "triangle", 0.08);
   }
