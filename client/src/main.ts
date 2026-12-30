@@ -34,6 +34,15 @@ interface ActiveEcho {
   trail: Phaser.GameObjects.Arc[];
 }
 
+interface SummaryCardData {
+  mode: "win" | "out_of_loops" | "all_complete";
+  title: string;
+  subtitle: string;
+  statsLines: string[];
+  primaryLabel: string;
+  onPrimary: () => void;
+}
+
 const LEVELS: LevelData[] = [
   level1Data as LevelData,
   level2Data as LevelData,
@@ -74,6 +83,9 @@ class HeistScene extends Phaser.Scene {
   private briefingVisible = true;
   private selectorGroup?: Phaser.GameObjects.Container;
   private selectorVisible = false;
+  private summaryGroup?: Phaser.GameObjects.Container;
+  private summaryVisible = false;
+  private currentSummary?: SummaryCardData;
   private levelWinTimer?: Phaser.Time.TimerEvent;
   private rewindOverlay?: Phaser.GameObjects.Graphics;
   private rewindBanner?: Phaser.GameObjects.Text;
@@ -274,6 +286,108 @@ class HeistScene extends Phaser.Scene {
     this.guideText?.setWordWrapWidth(viewW - 32);
     this.selectorGroup?.setPosition(viewW / 2, viewH / 2);
     this.briefingGroup?.setPosition(viewW / 2, viewH / 2);
+    this.summaryGroup?.setPosition(viewW / 2, viewH / 2);
+  }
+
+  private hideSummaryCard(): void {
+    this.summaryVisible = false;
+    this.currentSummary = undefined;
+    this.summaryGroup?.destroy();
+    this.summaryGroup = undefined;
+  }
+
+  private showSummaryCard(data: SummaryCardData): void {
+    this.hideSummaryCard();
+    this.currentSummary = data;
+    this.summaryVisible = true;
+
+    const isFail = data.mode === "out_of_loops";
+    const accentHex = isFail ? 0xfb7185 : 0x4ade80;
+    const accentCss = isFail ? "#fb7185" : "#4ade80";
+
+    const w = Math.min(460, this.scale.width - 24);
+    const h = Math.min(340, this.scale.height - 24);
+
+    const container = this.add
+      .container(this.scale.width / 2, this.scale.height / 2)
+      .setDepth(55)
+      .setScrollFactor(0);
+
+    const backdrop = this.add
+      .rectangle(0, 0, this.scale.width * 2, this.scale.height * 2, 0x040914, 0.85)
+      .setInteractive();
+    container.add(backdrop);
+
+    const card = this.add
+      .rectangle(0, 0, w, h, 0x071329, 0.98)
+      .setStrokeStyle(2, accentHex, 0.95);
+    container.add(card);
+
+    const topBar = this.add.rectangle(0, -h / 2 + 4, w - 4, 5, accentHex, 0.95);
+    container.add(topBar);
+
+    const badge = this.add
+      .text(0, -h / 2 + 22, `LEVEL ${this.level.data.id} // ${this.level.data.name.toUpperCase()}`, {
+        fontFamily: "monospace",
+        fontSize: "11px",
+        color: "#93c5fd",
+      })
+      .setOrigin(0.5);
+    container.add(badge);
+
+    const title = this.add
+      .text(0, -h / 2 + 48, data.title, {
+        fontFamily: "monospace",
+        fontSize: "17px",
+        color: accentCss,
+      })
+      .setOrigin(0.5);
+    container.add(title);
+
+    const subtitle = this.add
+      .text(0, -h / 2 + 72, data.subtitle, {
+        fontFamily: "monospace",
+        fontSize: "12px",
+        color: "#f8fafc",
+      })
+      .setOrigin(0.5);
+    container.add(subtitle);
+
+    data.statsLines.forEach((line, idx) => {
+      const txt = this.add
+        .text(0, -h / 2 + 106 + idx * 24, line, {
+          fontFamily: "monospace",
+          fontSize: "11.5px",
+          color: "#cbd5e1",
+        })
+        .setOrigin(0.5);
+      container.add(txt);
+    });
+
+    const btnY = h / 2 - 42;
+    const primaryBtn = this.add
+      .rectangle(0, btnY, Math.min(220, w - 56), 38, accentHex, 0.2)
+      .setStrokeStyle(2, accentHex, 1)
+      .setInteractive({ useHandCursor: true });
+
+    const primaryTxt = this.add
+      .text(0, btnY, data.primaryLabel, {
+        fontFamily: "monospace",
+        fontSize: "12.5px",
+        color: accentCss,
+      })
+      .setOrigin(0.5);
+
+    primaryBtn.on("pointerover", () => primaryBtn.setFillStyle(accentHex, 0.36));
+    primaryBtn.on("pointerout", () => primaryBtn.setFillStyle(accentHex, 0.2));
+    primaryBtn.on("pointerdown", () => {
+      sfx.unlock();
+      sfx.playUiClick();
+      data.onPrimary();
+    });
+
+    container.add([primaryBtn, primaryTxt]);
+    this.summaryGroup = container;
   }
 
   private createMobileControls(): void {
@@ -300,7 +414,7 @@ class HeistScene extends Phaser.Scene {
     };
 
     const updateStickFromPointer = (ptr: Phaser.Input.Pointer) => {
-      if (!this.showTouchControls || this.briefingVisible) return;
+      if (!this.showTouchControls || this.briefingVisible || this.summaryVisible) return;
       const dx = ptr.x - this.stickOrigin.x;
       const dy = ptr.y - this.stickOrigin.y;
       const dist = Math.hypot(dx, dy);
@@ -327,7 +441,7 @@ class HeistScene extends Phaser.Scene {
 
     this.input.on("pointerdown", (ptr: Phaser.Input.Pointer) => {
       sfx.unlock();
-      if (!this.showTouchControls || this.briefingVisible) return;
+      if (!this.showTouchControls || this.briefingVisible || this.summaryVisible) return;
       if (this.stickPointerId === null && ptr.x < this.scale.width * 0.45) {
         this.stickPointerId = ptr.id;
         this.stickOrigin = { x: ptr.x, y: ptr.y };
@@ -338,7 +452,7 @@ class HeistScene extends Phaser.Scene {
     });
 
     this.input.on("pointermove", (ptr: Phaser.Input.Pointer) => {
-      if (!this.showTouchControls || this.briefingVisible) return;
+      if (!this.showTouchControls || this.briefingVisible || this.summaryVisible) return;
       if (this.stickPointerId === ptr.id) {
         updateStickFromPointer(ptr);
       }
@@ -385,7 +499,7 @@ class HeistScene extends Phaser.Scene {
           ev: Phaser.Types.Input.EventData
         ) => {
           sfx.unlock();
-          if (this.briefingVisible) return;
+          if (this.briefingVisible || this.summaryVisible) return;
           ev.stopPropagation();
           sfx.playUiClick();
           bg.setFillStyle(colorHex, 0.9);
@@ -789,6 +903,7 @@ class HeistScene extends Phaser.Scene {
   }
 
   private buildLevel(idx: number): void {
+    this.hideSummaryCard();
     this.levelWinTimer?.remove();
     this.levelWinTimer = undefined;
     this.levelIndex = idx;
@@ -903,6 +1018,7 @@ class HeistScene extends Phaser.Scene {
   }
 
   private startLoopState(nextLoopNum: number): void {
+    this.hideSummaryCard();
     this.loopNumber = nextLoopNum;
     this.timeLeftSec = LOOP_DURATION_SEC;
     this.tickAccumulatorMs = 0;
@@ -955,7 +1071,7 @@ class HeistScene extends Phaser.Scene {
     this.updatePlatesFromEntities([{ x: this.playerX, y: this.playerY }]);
     this.refreshInteractiveVisuals();
 
-    this.loopText.setText(`Loop 1/${this.maxLoops}`);
+    this.loopText.setText(`Loop ${this.loopNumber}/${this.maxLoops}`);
     this.timerText.setText(`${this.timeLeftSec.toFixed(1)}s`).setColor("#f8fafc");
     this.statusText
       .setText(`Lvl ${this.level.data.id} (${this.level.data.name})`)
@@ -963,7 +1079,7 @@ class HeistScene extends Phaser.Scene {
   }
 
   private finishCurrentLoop(): void {
-    if (this.levelFinished || this.isRewinding || this.briefingVisible) return;
+    if (this.levelFinished || this.isRewinding || this.briefingVisible || this.summaryVisible) return;
 
     const completedRecording: LoopRecording = {
       loopNumber: this.loopNumber,
@@ -975,7 +1091,19 @@ class HeistScene extends Phaser.Scene {
     if (this.loopNumber >= this.maxLoops) {
       this.levelFinished = true;
       sfx.playTrapHit();
-      this.statusText.setText("OUT OF TIME LOOPS! Press X to reset level").setColor("#f87171");
+      this.statusText.setText("OUT OF TIME LOOPS!").setColor("#fb7185");
+      this.showSummaryCard({
+        mode: "out_of_loops",
+        title: "OUT OF TIME LOOPS",
+        subtitle: `All ${this.maxLoops} loops used on ${this.level.data.name}`,
+        statsLines: [
+          `Loops Used: ${this.loopNumber} / ${this.maxLoops} (Par ${this.level.data.parLoops})`,
+          `Echoes Recorded: ${this.pastRecordings.length}`,
+          `Tip: Press X or tap below to retry this level`,
+        ],
+        primaryLabel: "RETRY LEVEL (X)",
+        onPrimary: () => this.buildLevel(this.levelIndex),
+      });
       return;
     }
 
@@ -1093,6 +1221,9 @@ class HeistScene extends Phaser.Scene {
 
     this.scale.on("resize", (gameSize: Phaser.Structs.Size) => {
       this.createBriefingScreen();
+      if (this.summaryVisible && this.currentSummary) {
+        this.showSummaryCard(this.currentSummary);
+      }
       this.applyResponsiveLayout(gameSize.width, gameSize.height);
     });
 
@@ -1190,6 +1321,19 @@ class HeistScene extends Phaser.Scene {
         sfx.playUiClick();
         this.briefingVisible = false;
         this.briefingGroup?.setVisible(false);
+      }
+      return;
+    }
+
+    if (this.summaryVisible && this.currentSummary) {
+      if (
+        (this.keyEnter && Phaser.Input.Keyboard.JustDown(this.keyEnter)) ||
+        (this.keySpace && Phaser.Input.Keyboard.JustDown(this.keySpace)) ||
+        (this.keyX && Phaser.Input.Keyboard.JustDown(this.keyX))
+      ) {
+        sfx.unlock();
+        sfx.playUiClick();
+        this.currentSummary.onPrimary();
       }
       return;
     }
@@ -1315,21 +1459,41 @@ class HeistScene extends Phaser.Scene {
       if (distToExit <= 28) {
         this.levelFinished = true;
         const parTag = this.loopNumber <= this.level.data.parLoops ? "UNDER/AT PAR!" : "OVER PAR";
+        const timeRemaining = `${this.timeLeftSec.toFixed(1)}s`;
         if (this.levelIndex + 1 < LEVELS.length) {
           sfx.playLevelWin(false);
           this.statusText
-            .setText(
-              `LVL ${this.level.data.id} DONE in ${this.loopNumber} loop(s) [${parTag}] -> Next...`
-            )
+            .setText(`LVL ${this.level.data.id} DONE in ${this.loopNumber} loop(s) [${parTag}]`)
             .setColor("#38f8ff");
-          this.levelWinTimer = this.time.delayedCall(1500, () => {
-            this.buildLevel(this.levelIndex + 1);
+          this.showSummaryCard({
+            mode: "win",
+            title: "HEIST SUCCESSFUL!",
+            subtitle: `Rating: ${parTag}`,
+            statsLines: [
+              `Loops Used: ${this.loopNumber} / ${this.maxLoops} (Par ${this.level.data.parLoops})`,
+              `Echoes Active: ${this.activeEchoes.length}`,
+              `Loop Time Left: ${timeRemaining}`,
+            ],
+            primaryLabel: "NEXT LEVEL (ENTER)",
+            onPrimary: () => this.buildLevel(this.levelIndex + 1),
           });
         } else {
           sfx.playLevelWin(true);
           this.statusText
-            .setText(`ALL LEVELS COMPLETE! (${this.loopNumber}/${this.level.data.parLoops} par) | X = Reset`)
+            .setText(`ALL LEVELS COMPLETE! (${this.loopNumber}/${this.level.data.parLoops} par)`)
             .setColor("#38f8ff");
+          this.showSummaryCard({
+            mode: "all_complete",
+            title: "ALL 8 LEVELS CLEARED!",
+            subtitle: `Final Rating: ${parTag}`,
+            statsLines: [
+              `Final Level Loops: ${this.loopNumber} / ${this.maxLoops} (Par ${this.level.data.parLoops})`,
+              `Echoes Active: ${this.activeEchoes.length}`,
+              `Loop Time Left: ${timeRemaining}`,
+            ],
+            primaryLabel: "PLAY FROM LVL 1",
+            onPrimary: () => this.buildLevel(0),
+          });
         }
         return;
       }
@@ -1355,4 +1519,3 @@ const config: Phaser.Types.Core.GameConfig = {
 };
 
 new Phaser.Game(config);
-
