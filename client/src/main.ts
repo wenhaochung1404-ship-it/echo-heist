@@ -107,7 +107,7 @@ class HeistScene extends Phaser.Scene {
   private touchButtons: Array<{
     bg: Phaser.GameObjects.Rectangle;
     txt: Phaser.GameObjects.Text;
-    role: "loop" | "reset" | "menu";
+    role: "loop" | "reset" | "menu" | "room" | "copy" | "paste";
     colorHex: number;
   }> = [];
 
@@ -181,7 +181,7 @@ class HeistScene extends Phaser.Scene {
   private applyTransparentButtonStyle(btn: {
     bg: Phaser.GameObjects.Rectangle;
     txt: Phaser.GameObjects.Text;
-    role: "loop" | "reset" | "menu";
+    role: "loop" | "reset" | "menu" | "room" | "copy" | "paste";
     colorHex: number;
   }): void {
     btn.bg.setFillStyle(0x0d2240, 0.24);
@@ -196,15 +196,25 @@ class HeistScene extends Phaser.Scene {
     cellH: number,
     gap: number
   ): void {
-    const order: Array<"menu" | "reset" | "loop"> = ["menu", "reset", "loop"];
+    const topOrder: Array<"menu" | "reset" | "loop"> = ["menu", "reset", "loop"];
+    const bottomOrder: Array<"room" | "copy" | "paste"> = ["room", "copy", "paste"];
     const totalW = cellW * 3 + gap * 2;
     const startX = centerX - totalW / 2 + cellW / 2;
 
     for (const btn of this.touchButtons) {
-      const idx = order.indexOf(btn.role);
-      const bx = startX + idx * (cellW + gap);
-      btn.bg.setSize(cellW, cellH).setPosition(bx, rowY);
-      btn.txt.setPosition(bx, rowY);
+      const topIdx = topOrder.indexOf(btn.role as "menu" | "reset" | "loop");
+      if (topIdx !== -1) {
+        const bx = startX + topIdx * (cellW + gap);
+        btn.bg.setSize(cellW, cellH).setPosition(bx, rowY - cellH * 0.62);
+        btn.txt.setPosition(bx, rowY - cellH * 0.62);
+        continue;
+      }
+      const botIdx = bottomOrder.indexOf(btn.role as "room" | "copy" | "paste");
+      if (botIdx !== -1) {
+        const bx = startX + botIdx * (cellW + gap);
+        btn.bg.setSize(cellW, cellH).setPosition(bx, rowY + cellH * 0.62);
+        btn.txt.setPosition(bx, rowY + cellH * 0.62);
+      }
     }
   }
 
@@ -459,6 +469,15 @@ class HeistScene extends Phaser.Scene {
     makeTouchBtn("loop", "LOOP (R)", 0x38f8ff, () => {
       this.finishCurrentLoop();
     });
+    makeTouchBtn("room", "ROOM (U)", 0xa855f7, () => {
+      this.promptSwitchRoom();
+    });
+    makeTouchBtn("copy", "COPY (C)", 0x38bdf8, () => {
+      this.copyShareCode();
+    });
+    makeTouchBtn("paste", "PASTE (V)", 0x4ade80, () => {
+      this.importShareCode();
+    });
   }
 
   private createBriefingScreen(): void {
@@ -678,6 +697,65 @@ class HeistScene extends Phaser.Scene {
       }
     }
     this.activeEchoes = [];
+  }
+
+  private promptSwitchRoom(): void {
+    sfx.unlock();
+    const currentRoom = this.syncClient?.roomCode ?? "HEIST1";
+    const nextRoom =
+      typeof window !== "undefined"
+        ? window.prompt("Enter Sync Room Code (e.g. HEIST1, ROOM2):", currentRoom)
+        : null;
+    if (nextRoom && nextRoom.trim().length > 0) {
+      const cleanRoom = nextRoom.trim().toUpperCase().slice(0, 12);
+      this.syncClient?.setRoom(cleanRoom);
+      this.syncText?.setText("Sync: " + cleanRoom);
+      this.syncClient?.sendJoin(this.levelIndex);
+      this.statusText
+        .setText("Switched to room " + cleanRoom + " - waiting for sync")
+        .setColor("#c084fc");
+    }
+  }
+
+  private copyShareCode(): void {
+    sfx.unlock();
+    const code = encodeLoopShareCode(
+      this.syncClient?.roomCode ?? "HEIST1",
+      this.levelIndex,
+      this.pastRecordings
+    );
+    if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+      void navigator.clipboard.writeText(code).catch(() => {
+        if (typeof window !== "undefined") {
+          window.prompt("Copy this Loop Share Code:", code);
+        }
+      });
+    } else if (typeof window !== "undefined") {
+      window.prompt("Copy this Loop Share Code:", code);
+    }
+    this.statusText
+      .setText("Copied Loop Share Code (" + this.pastRecordings.length + " loop(s))!")
+      .setColor("#c084fc");
+  }
+
+  private importShareCode(): void {
+    sfx.unlock();
+    const input = typeof window !== "undefined" ? window.prompt("Paste Loop Share Code:") : null;
+    if (input) {
+      const decoded = decodeLoopShareCode(input);
+      if (decoded && decoded.levelIndex < LEVELS.length) {
+        this.syncClient?.setRoom(decoded.roomCode);
+        this.syncText?.setText("Sync: " + decoded.roomCode);
+        this.buildLevel(decoded.levelIndex, false);
+        this.pastRecordings = [...decoded.recordings];
+        this.startLoopState(1);
+        this.statusText
+          .setText("Imported " + decoded.recordings.length + " echo loop(s) into Lvl " + (decoded.levelIndex + 1) + "!")
+          .setColor("#4ade80");
+      } else {
+        this.statusText.setText("Invalid Loop Share Code").setColor("#fb7185");
+      }
+    }
   }
 
   private setSelectorOpen(open: boolean): void {
@@ -1214,58 +1292,17 @@ class HeistScene extends Phaser.Scene {
     }
 
     if (this.keyC && Phaser.Input.Keyboard.JustDown(this.keyC)) {
-      sfx.unlock();
-      const code = encodeLoopShareCode(
-        this.syncClient?.roomCode ?? "HEIST1",
-        this.levelIndex,
-        this.pastRecordings
-      );
-      if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
-        void navigator.clipboard.writeText(code).catch(() => {});
-      }
-      this.statusText
-        .setText("Copied Loop Share Code (" + this.pastRecordings.length + " loop(s))! Press V to import.")
-        .setColor("#c084fc");
+      this.copyShareCode();
       return;
     }
 
     if (this.keyU && Phaser.Input.Keyboard.JustDown(this.keyU)) {
-      sfx.unlock();
-      const currentRoom = this.syncClient?.roomCode ?? "HEIST1";
-      const nextRoom =
-        typeof window !== "undefined"
-          ? window.prompt("Enter Sync Room Code (e.g. HEIST1, ROOM2):", currentRoom)
-          : null;
-      if (nextRoom && nextRoom.trim().length > 0) {
-        const cleanRoom = nextRoom.trim().toUpperCase().slice(0, 12);
-        this.syncClient?.setRoom(cleanRoom);
-        this.syncText?.setText("Sync: " + cleanRoom);
-        this.syncClient?.sendJoin(this.levelIndex);
-        this.statusText
-          .setText("Switched to room " + cleanRoom + " — waiting for sync")
-          .setColor("#c084fc");
-      }
+      this.promptSwitchRoom();
       return;
     }
 
     if (this.keyV && Phaser.Input.Keyboard.JustDown(this.keyV)) {
-      sfx.unlock();
-      const input = typeof window !== "undefined" ? window.prompt("Paste Loop Share Code:") : null;
-      if (input) {
-        const decoded = decodeLoopShareCode(input);
-        if (decoded && decoded.levelIndex < LEVELS.length) {
-          this.syncClient?.setRoom(decoded.roomCode);
-          this.syncText?.setText("Sync: " + decoded.roomCode);
-          this.buildLevel(decoded.levelIndex, false);
-          this.pastRecordings = [...decoded.recordings];
-          this.startLoopState(1);
-          this.statusText
-            .setText("Imported " + decoded.recordings.length + " echo loop(s) into Lvl " + (decoded.levelIndex + 1) + "!")
-            .setColor("#4ade80");
-        } else {
-          this.statusText.setText("Invalid Loop Share Code").setColor("#fb7185");
-        }
-      }
+      this.importShareCode();
       return;
     }
 
@@ -1459,6 +1496,7 @@ const config: Phaser.Types.Core.GameConfig = {
 };
 
 new Phaser.Game(config);
+
 
 
 
