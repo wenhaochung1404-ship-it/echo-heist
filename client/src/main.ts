@@ -1459,7 +1459,7 @@ class HeistScene extends Phaser.Scene {
         const decoded = decodeLoopShareCode(input);
         if (decoded && decoded.levelIndex < LEVELS.length) {
           this.syncClient?.setRoom(decoded.roomCode);
-          this.syncText?.setText(Sync: );
+          this.syncText?.setText("Sync: " + decoded.roomCode);
           this.buildLevel(decoded.levelIndex, false);
           this.pastRecordings = [...decoded.recordings];
           this.startLoopState(1);
@@ -1663,5 +1663,6 @@ const config: Phaser.Types.Core.GameConfig = {
 };
 
 new Phaser.Game(config);
+
 
 
