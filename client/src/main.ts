@@ -124,7 +124,7 @@ class HeistScene extends Phaser.Scene {
 
   private isRewinding = false;
   private rewindElapsedMs = 0;
-  private readonly rewindDurationMs = 2000;
+  private readonly rewindDurationMs = 1400;
   private rewindTicks: RecordedTick[] = [];
   private joinedEchoNumber = 1;
 
@@ -160,6 +160,14 @@ class HeistScene extends Phaser.Scene {
 
   constructor() {
     super("HeistScene");
+  }
+
+  private resetStick(): void {
+    this.stickPointerId = null;
+    this.stickVec = { x: 0, y: 0 };
+    this.stickOrigin = { ...this.defaultStickOrigin };
+    this.stickBase?.setPosition(this.stickOrigin.x, this.stickOrigin.y);
+    this.stickKnob?.setPosition(this.stickOrigin.x, this.stickOrigin.y);
   }
 
   private applyTransparentButtonStyle(btn: {
@@ -300,6 +308,7 @@ class HeistScene extends Phaser.Scene {
 
   private showSummaryCard(data: SummaryCardData): void {
     this.hideSummaryCard();
+    this.resetStick();
     this.currentSummary = data;
     this.summaryVisible = true;
 
@@ -407,16 +416,10 @@ class HeistScene extends Phaser.Scene {
       .setDepth(36)
       .setScrollFactor(0);
 
-    const resetStick = () => {
-      this.stickPointerId = null;
-      this.stickVec = { x: 0, y: 0 };
-      this.stickOrigin = { ...this.defaultStickOrigin };
-      this.stickBase?.setPosition(this.stickOrigin.x, this.stickOrigin.y);
-      this.stickKnob?.setPosition(this.stickOrigin.x, this.stickOrigin.y);
-    };
-
     const updateStickFromPointer = (ptr: Phaser.Input.Pointer) => {
-      if (!this.showTouchControls || this.briefingVisible || this.summaryVisible) return;
+      if (!this.showTouchControls || this.briefingVisible || this.summaryVisible || this.isRewinding) {
+        return;
+      }
       const dx = ptr.x - this.stickOrigin.x;
       const dy = ptr.y - this.stickOrigin.y;
       const dist = Math.hypot(dx, dy);
@@ -443,7 +446,9 @@ class HeistScene extends Phaser.Scene {
 
     this.input.on("pointerdown", (ptr: Phaser.Input.Pointer) => {
       sfx.unlock();
-      if (!this.showTouchControls || this.briefingVisible || this.summaryVisible) return;
+      if (!this.showTouchControls || this.briefingVisible || this.summaryVisible || this.isRewinding) {
+        return;
+      }
       if (this.stickPointerId === null && ptr.x < this.scale.width * 0.45) {
         this.stickPointerId = ptr.id;
         this.stickOrigin = { x: ptr.x, y: ptr.y };
@@ -454,7 +459,9 @@ class HeistScene extends Phaser.Scene {
     });
 
     this.input.on("pointermove", (ptr: Phaser.Input.Pointer) => {
-      if (!this.showTouchControls || this.briefingVisible || this.summaryVisible) return;
+      if (!this.showTouchControls || this.briefingVisible || this.summaryVisible || this.isRewinding) {
+        return;
+      }
       if (this.stickPointerId === ptr.id) {
         updateStickFromPointer(ptr);
       }
@@ -462,7 +469,7 @@ class HeistScene extends Phaser.Scene {
 
     this.input.on("pointerup", (ptr: Phaser.Input.Pointer) => {
       if (this.stickPointerId === ptr.id) {
-        resetStick();
+        this.resetStick();
       }
     });
 
@@ -809,9 +816,9 @@ class HeistScene extends Phaser.Scene {
   private drawScanLines(mapWidth: number, mapHeight: number, offsetY: number): void {
     if (!this.rewindOverlay) return;
     this.rewindOverlay.clear();
-    this.rewindOverlay.fillStyle(0x06162d, 0.28);
+    this.rewindOverlay.fillStyle(0x06162d, 0.22);
     this.rewindOverlay.fillRect(0, 0, mapWidth, mapHeight);
-    this.rewindOverlay.lineStyle(1, 0x38f8ff, 0.25);
+    this.rewindOverlay.lineStyle(1, 0x38f8ff, 0.22);
     for (let y = (offsetY % 8) - 8; y < mapHeight; y += 8) {
       this.rewindOverlay.lineBetween(0, y, mapWidth, y);
     }
@@ -907,6 +914,7 @@ class HeistScene extends Phaser.Scene {
 
   private buildLevel(idx: number): void {
     this.hideSummaryCard();
+    this.resetStick();
     this.levelWinTimer?.remove();
     this.levelWinTimer = undefined;
     this.levelIndex = idx;
@@ -1003,7 +1011,7 @@ class HeistScene extends Phaser.Scene {
     this.rewindBanner = this.add
       .text(this.scale.width / 2, this.scale.height / 2, "", {
         fontFamily: "monospace",
-        fontSize: "18px",
+        fontSize: "16px",
         color: "#38f8ff",
         backgroundColor: "#071024",
         padding: { x: 14, y: 8 },
@@ -1012,16 +1020,14 @@ class HeistScene extends Phaser.Scene {
       .setDepth(21)
       .setVisible(false);
 
-    this.loopText.setText(`Loop 1/${this.maxLoops}`);
-    this.timerText.setText("30.0s").setColor("#f8fafc");
-    this.statusText.setText(`Level ${this.level.data.id}: ${name}`);
-
     this.startLoopState(1);
+    this.statusText.setText(`Level ${this.level.data.id}: ${name}`);
     this.applyResponsiveLayout(this.scale.width, this.scale.height);
   }
 
   private startLoopState(nextLoopNum: number): void {
     this.hideSummaryCard();
+    this.resetStick();
     this.loopNumber = nextLoopNum;
     this.timeLeftSec = LOOP_DURATION_SEC;
     this.tickAccumulatorMs = 0;
@@ -1061,14 +1067,18 @@ class HeistScene extends Phaser.Scene {
         })
         .setOrigin(0.5);
 
+      const gemBadge = this.add
+        .star(sx, sy - 36, 4, 3.5, 7, 0xfef08a, 0.95)
+        .setVisible(Boolean(startTick?.hasGem));
+
       const trail: Phaser.GameObjects.Arc[] = [];
       for (let i = 0; i < 4; i++) {
         const dot = this.add.circle(sx, sy, Math.max(3, 9 - i * 2), rec.colorHex, 0.25 - i * 0.05);
         trail.push(dot);
       }
 
-      this.worldContainer?.add([sprite, label, ...trail]);
-      this.activeEchoes.push({ recording: rec, sprite, label, trail });
+      this.worldContainer?.add([sprite, label, gemBadge, ...trail]);
+      this.activeEchoes.push({ recording: rec, sprite, label, gemBadge, trail });
     }
 
     this.updatePlatesFromEntities([{ x: this.playerX, y: this.playerY }]);
@@ -1083,6 +1093,8 @@ class HeistScene extends Phaser.Scene {
 
   private finishCurrentLoop(): void {
     if (this.levelFinished || this.isRewinding || this.briefingVisible || this.summaryVisible) return;
+
+    this.resetStick();
 
     const completedRecording: LoopRecording = {
       loopNumber: this.loopNumber,
@@ -1110,6 +1122,11 @@ class HeistScene extends Phaser.Scene {
       return;
     }
 
+    if (completedRecording.ticks.length === 0) {
+      this.startLoopState(this.loopNumber + 1);
+      return;
+    }
+
     sfx.playRewind();
     this.isRewinding = true;
     this.rewindElapsedMs = 0;
@@ -1124,10 +1141,15 @@ class HeistScene extends Phaser.Scene {
   }
 
   private updateRewind(deltaMs: number): void {
+    if (!this.level) {
+      this.isRewinding = false;
+      return;
+    }
+
     const mapWidth = this.level.cols * this.level.data.tileSize;
     const mapHeight = this.level.rows * this.level.data.tileSize;
 
-    this.rewindElapsedMs += deltaMs;
+    this.rewindElapsedMs += Math.max(0, deltaMs);
     const progress = Math.min(1, this.rewindElapsedMs / this.rewindDurationMs);
 
     if (this.rewindTicks.length > 0) {
@@ -1139,9 +1161,11 @@ class HeistScene extends Phaser.Scene {
         )
       );
       const frame = this.rewindTicks[idx];
-      this.playerX = frame.x;
-      this.playerY = frame.y;
-      this.player.setPosition(this.playerX, this.playerY);
+      if (frame && Number.isFinite(frame.x) && Number.isFinite(frame.y)) {
+        this.playerX = frame.x;
+        this.playerY = frame.y;
+        this.player?.setPosition(this.playerX, this.playerY);
+      }
     }
 
     this.drawScanLines(mapWidth, mapHeight, this.rewindElapsedMs * 0.08);
@@ -1319,6 +1343,8 @@ class HeistScene extends Phaser.Scene {
   }
 
   update(time: number, deltaMs: number): void {
+    const safeDeltaMs = Math.min(100, Math.max(0, deltaMs));
+
     if (this.briefingVisible) {
       if (
         (this.keyEnter && Phaser.Input.Keyboard.JustDown(this.keyEnter)) ||
@@ -1345,19 +1371,19 @@ class HeistScene extends Phaser.Scene {
       return;
     }
 
-    if (this.keyL && Phaser.Input.Keyboard.JustDown(this.keyL)) {
-      sfx.unlock();
-      sfx.playUiClick();
-      this.setSelectorOpen(!this.selectorVisible);
-      return;
-    }
-
     if (this.keyM && Phaser.Input.Keyboard.JustDown(this.keyM)) {
       sfx.unlock();
       sfx.muted = !sfx.muted;
       this.statusText
         .setText(sfx.muted ? "Sound MUTED (press M to unmute)" : "Sound ON (press M to mute)")
         .setColor(sfx.muted ? "#fb7185" : "#4ade80");
+      return;
+    }
+
+    if (this.keyL && Phaser.Input.Keyboard.JustDown(this.keyL)) {
+      sfx.unlock();
+      sfx.playUiClick();
+      this.setSelectorOpen(!this.selectorVisible);
       return;
     }
 
@@ -1389,7 +1415,7 @@ class HeistScene extends Phaser.Scene {
     }
 
     if (this.isRewinding) {
-      this.updateRewind(deltaMs);
+      this.updateRewind(safeDeltaMs);
       return;
     }
 
@@ -1397,7 +1423,7 @@ class HeistScene extends Phaser.Scene {
       return;
     }
 
-    const dt = deltaMs / 1000;
+    const dt = safeDeltaMs / 1000;
 
     if (this.keyR && Phaser.Input.Keyboard.JustDown(this.keyR)) {
       sfx.unlock();
@@ -1432,7 +1458,7 @@ class HeistScene extends Phaser.Scene {
     }
 
     const movedDist = Math.hypot(this.playerX - startX, this.playerY - startY);
-    this.moveSoundCooldownMs = Math.max(0, this.moveSoundCooldownMs - deltaMs);
+    this.moveSoundCooldownMs = Math.max(0, this.moveSoundCooldownMs - safeDeltaMs);
     if ((movedDist > 0.05 || mag > 0.05) && this.moveSoundCooldownMs <= 0) {
       sfx.unlock();
       sfx.playFootstep(this.footstepCounter++);
@@ -1459,7 +1485,7 @@ class HeistScene extends Phaser.Scene {
       this.timerText.setColor("#fb7185");
     }
 
-    this.tickAccumulatorMs += deltaMs;
+    this.tickAccumulatorMs += safeDeltaMs;
     while (this.tickAccumulatorMs >= TICK_INTERVAL_MS) {
       this.tickAccumulatorMs -= TICK_INTERVAL_MS;
       this.stepSimulationTick();
@@ -1535,4 +1561,3 @@ const config: Phaser.Types.Core.GameConfig = {
 };
 
 new Phaser.Game(config);
-
