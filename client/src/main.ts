@@ -1306,7 +1306,7 @@ class HeistScene extends Phaser.Scene {
           this.pastRecordings = [...msg.recordings];
           this.startLoopState(this.loopNumber);
           this.statusText
-            .setText(Synced  echo loop(s) from room )
+            .setText("Synced echo loop(s) from room " + msg.roomCode)
             .setColor("#c084fc");
         }
       } else if (msg.type === "loop_recorded") {
@@ -1318,7 +1318,7 @@ class HeistScene extends Phaser.Scene {
             this.pastRecordings.push(msg.recording);
             this.startLoopState(this.loopNumber);
             this.statusText
-              .setText(New echo loop # synced from !)
+              .setText("New echo loop #" + msg.recording.loopNumber + " synced from " + msg.roomCode + "!")
               .setColor("#c084fc");
           }
         }
@@ -1326,7 +1326,7 @@ class HeistScene extends Phaser.Scene {
         if (msg.levelIndex === this.levelIndex) {
           this.buildLevel(msg.levelIndex, false);
           this.statusText
-            .setText(Level reset synced from room )
+            .setText("Level reset synced from room " + msg.roomCode)
             .setColor("#c084fc");
         }
       }
@@ -1447,7 +1447,7 @@ class HeistScene extends Phaser.Scene {
         void navigator.clipboard.writeText(code).catch(() => {});
       }
       this.statusText
-        .setText(Copied Loop Share Code ( loop(s))! Press V to import.)
+        .setText("Copied Loop Share Code (" + this.pastRecordings.length + " loop(s))! Press V to import.")
         .setColor("#c084fc");
       return;
     }
@@ -1464,7 +1464,7 @@ class HeistScene extends Phaser.Scene {
           this.pastRecordings = [...decoded.recordings];
           this.startLoopState(1);
           this.statusText
-            .setText(Imported  echo loop(s) into Lvl !)
+            .setText("Imported " + decoded.recordings.length + " echo loop(s) into Lvl " + (decoded.levelIndex + 1) + "!")
             .setColor("#4ade80");
         } else {
           this.statusText.setText("Invalid Loop Share Code").setColor("#fb7185");
@@ -1663,4 +1663,5 @@ const config: Phaser.Types.Core.GameConfig = {
 };
 
 new Phaser.Game(config);
+
 
