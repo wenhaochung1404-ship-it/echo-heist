@@ -26,6 +26,12 @@ import {
   type RecordedTick,
 } from "../../shared/src/loopTypes";
 import { sfx } from "./soundEffects";
+import {
+  buildBriefingContainer,
+  buildLevelSelectorContainer,
+  buildSummaryCardContainer,
+  type SummaryCardData,
+} from "./heistOverlays";
 import { SharedLoopClient } from "./loopSync";
 import {
   decodeLoopShareCode,
@@ -39,15 +45,6 @@ interface ActiveEcho {
   label: Phaser.GameObjects.Text;
   gemBadge: Phaser.GameObjects.Star;
   trail: Phaser.GameObjects.Arc[];
-}
-
-interface SummaryCardData {
-  mode: "win" | "out_of_loops" | "all_complete";
-  title: string;
-  subtitle: string;
-  statsLines: string[];
-  primaryLabel: string;
-  onPrimary: () => void;
 }
 
 const LEVELS: LevelData[] = [
@@ -321,94 +318,12 @@ class HeistScene extends Phaser.Scene {
     this.resetStick();
     this.currentSummary = data;
     this.summaryVisible = true;
-
-    const isFail = data.mode === "out_of_loops";
-    const accentHex = isFail ? 0xfb7185 : 0x4ade80;
-    const accentCss = isFail ? "#fb7185" : "#4ade80";
-
-    const w = Math.min(460, this.scale.width - 24);
-    const h = Math.min(340, this.scale.height - 24);
-
-    const container = this.add
-      .container(this.scale.width / 2, this.scale.height / 2)
-      .setDepth(55)
-      .setScrollFactor(0);
-
-    const backdrop = this.add
-      .rectangle(0, 0, this.scale.width * 2, this.scale.height * 2, 0x040914, 0.85)
-      .setInteractive();
-    container.add(backdrop);
-
-    const card = this.add
-      .rectangle(0, 0, w, h, 0x071329, 0.98)
-      .setStrokeStyle(2, accentHex, 0.95);
-    container.add(card);
-
-    const topBar = this.add.rectangle(0, -h / 2 + 4, w - 4, 5, accentHex, 0.95);
-    container.add(topBar);
-
-    const badge = this.add
-      .text(0, -h / 2 + 22, `LEVEL ${this.level.data.id} // ${this.level.data.name.toUpperCase()}`, {
-        fontFamily: "monospace",
-        fontSize: "11px",
-        color: "#93c5fd",
-      })
-      .setOrigin(0.5);
-    container.add(badge);
-
-    const title = this.add
-      .text(0, -h / 2 + 48, data.title, {
-        fontFamily: "monospace",
-        fontSize: "17px",
-        color: accentCss,
-      })
-      .setOrigin(0.5);
-    container.add(title);
-
-    const subtitle = this.add
-      .text(0, -h / 2 + 72, data.subtitle, {
-        fontFamily: "monospace",
-        fontSize: "12px",
-        color: "#f8fafc",
-      })
-      .setOrigin(0.5);
-    container.add(subtitle);
-
-    data.statsLines.forEach((line, idx) => {
-      const txt = this.add
-        .text(0, -h / 2 + 106 + idx * 24, line, {
-          fontFamily: "monospace",
-          fontSize: "11.5px",
-          color: "#cbd5e1",
-        })
-        .setOrigin(0.5);
-      container.add(txt);
-    });
-
-    const btnY = h / 2 - 42;
-    const primaryBtn = this.add
-      .rectangle(0, btnY, Math.min(220, w - 56), 38, accentHex, 0.2)
-      .setStrokeStyle(2, accentHex, 1)
-      .setInteractive({ useHandCursor: true });
-
-    const primaryTxt = this.add
-      .text(0, btnY, data.primaryLabel, {
-        fontFamily: "monospace",
-        fontSize: "12.5px",
-        color: accentCss,
-      })
-      .setOrigin(0.5);
-
-    primaryBtn.on("pointerover", () => primaryBtn.setFillStyle(accentHex, 0.36));
-    primaryBtn.on("pointerout", () => primaryBtn.setFillStyle(accentHex, 0.2));
-    primaryBtn.on("pointerdown", () => {
-      sfx.unlock();
-      sfx.playUiClick();
-      data.onPrimary();
-    });
-
-    container.add([primaryBtn, primaryTxt]);
-    this.summaryGroup = container;
+    this.summaryGroup = buildSummaryCardContainer(
+      this,
+      this.level.data.id,
+      this.level.data.name,
+      data
+    );
   }
 
   private createMobileControls(): void {
@@ -547,92 +462,10 @@ class HeistScene extends Phaser.Scene {
 
   private createBriefingScreen(): void {
     this.briefingGroup?.destroy();
-    const w = Math.min(480, this.scale.width - 24);
-    const h = Math.min(390, this.scale.height - 24);
-
-    const container = this.add
-      .container(this.scale.width / 2, this.scale.height / 2)
-      .setDepth(50)
-      .setScrollFactor(0)
-      .setVisible(this.briefingVisible);
-
-    const backdrop = this.add
-      .rectangle(0, 0, this.scale.width * 2, this.scale.height * 2, 0x040914, 0.88)
-      .setInteractive();
-    container.add(backdrop);
-
-    const card = this.add
-      .rectangle(0, 0, w, h, 0x071329, 0.98)
-      .setStrokeStyle(2, 0x38f8ff, 0.95);
-    container.add(card);
-
-    const accentBar = this.add.rectangle(0, -h / 2 + 4, w - 4, 5, 0x22d3ee, 0.9);
-    container.add(accentBar);
-
-    const badge = this.add
-      .text(0, -h / 2 + 22, "ECHO HEIST // TACTICAL BRIEFING", {
-        fontFamily: "monospace",
-        fontSize: "11px",
-        color: "#38f8ff",
-      })
-      .setOrigin(0.5);
-    container.add(badge);
-
-    const title = this.add
-      .text(0, -h / 2 + 44, "HOW TO PULL OFF THE HEIST", {
-        fontFamily: "monospace",
-        fontSize: "16px",
-        color: "#f8fafc",
-      })
-      .setOrigin(0.5);
-    container.add(title);
-
-    const bullets = [
-      "1. MOVE: Use WASD / Arrows (or touch stick on mobile).",
-      "2. STEAL GEM: Touch the white star to auto-pick it up.",
-      "3. ESCAPE: Carry the gem to the green E exit box.",
-      "4. TIME LOOPS & TRAPS: Press R to rewind; red ^ traps rewind you!",
-    ];
-
-    bullets.forEach((line, idx) => {
-      const txt = this.add
-        .text(-w / 2 + 22, -h / 2 + 76 + idx * 36, line, {
-          fontFamily: "monospace",
-          fontSize: "11.5px",
-          color: idx === 3 ? "#fb7185" : "#e2e8f0",
-          wordWrap: { width: w - 44 },
-        })
-        .setOrigin(0, 0.5);
-      container.add(txt);
-    });
-
-    const btnY = h / 2 - 34;
-    const startBtn = this.add
-      .rectangle(0, btnY, Math.min(200, w - 56), 38, 0x22d3ee, 0.22)
-      .setStrokeStyle(2, 0x38f8ff, 1)
-      .setInteractive({ useHandCursor: true });
-
-    const startLabel = this.add
-      .text(0, btnY, "START HEIST", {
-        fontFamily: "monospace",
-        fontSize: "13px",
-        color: "#38f8ff",
-      })
-      .setOrigin(0.5);
-
-    const dismissBriefing = () => {
-      sfx.unlock();
-      sfx.playUiClick();
+    this.briefingGroup = buildBriefingContainer(this, () => {
       this.briefingVisible = false;
       this.briefingGroup?.setVisible(false);
-    };
-
-    startBtn.on("pointerover", () => startBtn.setFillStyle(0x22d3ee, 0.38));
-    startBtn.on("pointerout", () => startBtn.setFillStyle(0x22d3ee, 0.22));
-    startBtn.on("pointerdown", dismissBriefing);
-
-    container.add([startBtn, startLabel]);
-    this.briefingGroup = container;
+    }).setVisible(this.briefingVisible);
   }
 
   private spawnGemBurst(x: number, y: number): void {
@@ -853,73 +686,15 @@ class HeistScene extends Phaser.Scene {
 
   private createLevelSelectorOverlay(): void {
     this.selectorGroup?.destroy();
-    const panelW = Math.min(500, this.scale.width - 24);
-    const panelH = Math.min(340, this.scale.height - 40);
-    const container = this.add
-      .container(this.scale.width / 2, this.scale.height / 2)
-      .setDepth(40)
-      .setVisible(false);
-
-    const panel = this.add.rectangle(0, 0, panelW, panelH, 0x071024, 0.96);
-    panel.setStrokeStyle(2, 0x38f8ff, 0.95);
-    container.add(panel);
-
-    const title = this.add
-      .text(0, -panelH / 2 + 26, "SELECT LEVEL (1-8) • L to close", {
-        fontFamily: "monospace",
-        fontSize: "14px",
-        color: "#38f8ff",
-      })
-      .setOrigin(0.5);
-    container.add(title);
-
-    const cols = 2;
-    const gapX = 12;
-    const gapY = 12;
-    const btnW = Math.floor((panelW - 40 - gapX) / cols);
-    const btnH = 44;
-    const startY = -panelH / 2 + 78;
-
-    LEVELS.forEach((lvl, idx) => {
-      const col = idx % cols;
-      const row = Math.floor(idx / cols);
-      const x = (col === 0 ? -1 : 1) * (btnW / 2 + gapX / 2);
-      const y = startY + row * (btnH + gapY);
-
-      const btnBg = this.add
-        .rectangle(x, y, btnW, btnH, 0x0d2240, 1)
-        .setStrokeStyle(1.5, idx === this.levelIndex ? 0x4ade80 : 0x29b6f6, 0.9)
-        .setInteractive({ useHandCursor: true });
-
-      const btnLabel = this.add
-        .text(x, y, `[${idx + 1}] ${lvl.name}\nPar ${lvl.parLoops}`, {
-          fontFamily: "monospace",
-          fontSize: "11px",
-          color: "#f8fafc",
-          align: "center",
-        })
-        .setOrigin(0.5);
-
-      btnBg.on("pointerdown", () => {
-        sfx.unlock();
-        sfx.playUiClick();
+    this.selectorGroup = buildLevelSelectorContainer(
+      this,
+      LEVELS,
+      this.levelIndex,
+      (idx) => {
         this.setSelectorOpen(false);
         this.buildLevel(idx);
-      });
-
-      container.add([btnBg, btnLabel]);
-    });
-
-    const footer = this.add
-      .text(0, panelH / 2 - 22, "Press X to reset current level", {
-        fontFamily: "monospace",
-        fontSize: "11px",
-        color: "#93c5fd",
-      })
-      .setOrigin(0.5);
-    container.add(footer);
-
-    this.selectorGroup = container;
+      }
+    );
   }
 
   private buildLevel(idx: number, broadcastReset = true): void {
@@ -1663,6 +1438,7 @@ const config: Phaser.Types.Core.GameConfig = {
 };
 
 new Phaser.Game(config);
+
 
 
 
