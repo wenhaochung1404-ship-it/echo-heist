@@ -31,6 +31,7 @@ interface ActiveEcho {
   recording: LoopRecording;
   sprite: Phaser.GameObjects.Arc;
   label: Phaser.GameObjects.Text;
+  gemBadge: Phaser.GameObjects.Star;
   trail: Phaser.GameObjects.Arc[];
 }
 
@@ -142,6 +143,7 @@ class HeistScene extends Phaser.Scene {
   private keyR?: Phaser.Input.Keyboard.Key;
   private keyL?: Phaser.Input.Keyboard.Key;
   private keyX?: Phaser.Input.Keyboard.Key;
+  private keyM?: Phaser.Input.Keyboard.Key;
   private keyEnter?: Phaser.Input.Keyboard.Key;
   private keySpace?: Phaser.Input.Keyboard.Key;
   private numberKeys: Phaser.Input.Keyboard.Key[] = [];
@@ -819,6 +821,7 @@ class HeistScene extends Phaser.Scene {
     for (const echo of this.activeEchoes) {
       echo.sprite.destroy();
       echo.label.destroy();
+      echo.gemBadge.destroy();
       for (const dot of echo.trail) {
         dot.destroy();
       }
@@ -1199,6 +1202,7 @@ class HeistScene extends Phaser.Scene {
       this.keyR = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.R);
       this.keyL = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.L);
       this.keyX = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.X);
+      this.keyM = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.M);
       this.keyEnter = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.ENTER);
       this.keySpace = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE);
       this.numberKeys = [
@@ -1282,6 +1286,9 @@ class HeistScene extends Phaser.Scene {
         const prevY = echo.sprite.y;
         echo.sprite.setPosition(frame.x, frame.y);
         echo.label.setPosition(frame.x, frame.y - 24);
+        echo.gemBadge
+          .setPosition(frame.x, frame.y - 36)
+          .setVisible(Boolean(frame.hasGem));
         if (echo.trail.length > 0) {
           echo.trail[0].setPosition(prevX, prevY);
           for (let i = echo.trail.length - 1; i >= 1; i--) {
@@ -1342,6 +1349,15 @@ class HeistScene extends Phaser.Scene {
       sfx.unlock();
       sfx.playUiClick();
       this.setSelectorOpen(!this.selectorVisible);
+      return;
+    }
+
+    if (this.keyM && Phaser.Input.Keyboard.JustDown(this.keyM)) {
+      sfx.unlock();
+      sfx.muted = !sfx.muted;
+      this.statusText
+        .setText(sfx.muted ? "Sound MUTED (press M to unmute)" : "Sound ON (press M to mute)")
+        .setColor(sfx.muted ? "#fb7185" : "#4ade80");
       return;
     }
 
@@ -1519,3 +1535,4 @@ const config: Phaser.Types.Core.GameConfig = {
 };
 
 new Phaser.Game(config);
+
