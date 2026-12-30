@@ -25,6 +25,7 @@ import {
   type PlayerActionType,
   type RecordedTick,
 } from "../../shared/src/loopTypes";
+import { sfx } from "./soundEffects";
 
 interface ActiveEcho {
   recording: LoopRecording;
@@ -323,6 +324,7 @@ class HeistScene extends Phaser.Scene {
     };
 
     this.input.on("pointerdown", (ptr: Phaser.Input.Pointer) => {
+      sfx.unlock();
       if (!this.showTouchControls || this.briefingVisible) return;
       if (this.stickPointerId === null && ptr.x < this.scale.width * 0.45) {
         this.stickPointerId = ptr.id;
@@ -380,8 +382,10 @@ class HeistScene extends Phaser.Scene {
           _ly: number,
           ev: Phaser.Types.Input.EventData
         ) => {
+          sfx.unlock();
           if (this.briefingVisible) return;
           ev.stopPropagation();
+          sfx.playUiClick();
           bg.setFillStyle(colorHex, 0.9);
           bg.setAlpha(1);
           txt.setColor("#06101f");
@@ -482,6 +486,8 @@ class HeistScene extends Phaser.Scene {
       .setOrigin(0.5);
 
     const dismissBriefing = () => {
+      sfx.unlock();
+      sfx.playUiClick();
       this.briefingVisible = false;
       this.briefingGroup?.setVisible(false);
     };
@@ -543,14 +549,14 @@ class HeistScene extends Phaser.Scene {
 
   private refreshInteractiveVisuals(): void {
     const tileSize = this.level.data.tileSize;
+    const nextOpenDoorKeys = new Set<string>();
 
-    this.openDoorKeys.clear();
     this.doorsGfx?.clear();
     for (const door of this.level.doors) {
       const key = pointKey(door);
       const open = isDoorOpen(this.level, door, this.activePlateKeys, this.toggledLeverKeys);
       if (open) {
-        this.openDoorKeys.add(key);
+        nextOpenDoorKeys.add(key);
       }
       const x = door.col * tileSize;
       const y = door.row * tileSize;
@@ -568,6 +574,12 @@ class HeistScene extends Phaser.Scene {
         }
       }
     }
+
+    const newlyOpened = [...nextOpenDoorKeys].some((k) => !this.openDoorKeys.has(k));
+    if (newlyOpened) {
+      sfx.playDoorUnlock();
+    }
+    this.openDoorKeys = nextOpenDoorKeys;
 
     this.platesGfx?.clear();
     for (const plate of this.level.plates) {
@@ -631,6 +643,7 @@ class HeistScene extends Phaser.Scene {
       const center = tileCenterPx(hazard.col, hazard.row, tileSize);
       const dist = Phaser.Math.Distance.Between(this.playerX, this.playerY, center.x, center.y);
       if (dist <= tileSize * 0.36) {
+        sfx.playTrapHit();
         this.statusText.setText("TRAP HIT! Rewinding loop...").setColor("#fb7185");
         this.finishCurrentLoop();
         return;
@@ -651,20 +664,25 @@ class HeistScene extends Phaser.Scene {
       this.gemSprite.setVisible(false);
       this.carriedGemBadge?.setVisible(true);
       this.spawnGemBurst(this.gemPx.x, this.gemPx.y);
+      sfx.playGemPickup();
       this.statusText.setText("Gem auto-collected! Carry it to green E").setColor("#4ade80");
     }
   }
 
-  private triggerUseAction(actorX: number, actorY: number): void {
+  private triggerUseAction(actorX: number, actorY: number, playAudio = false): void {
     const tileSize = this.level.data.tileSize;
     for (const lever of this.level.levers) {
       const center = tileCenterPx(lever.col, lever.row, tileSize);
       if (Phaser.Math.Distance.Between(actorX, actorY, center.x, center.y) <= 36) {
         const key = pointKey(lever);
-        if (this.toggledLeverKeys.has(key)) {
-          this.toggledLeverKeys.delete(key);
-        } else {
+        const nowOn = !this.toggledLeverKeys.has(key);
+        if (nowOn) {
           this.toggledLeverKeys.add(key);
+        } else {
+          this.toggledLeverKeys.delete(key);
+        }
+        if (playAudio) {
+          sfx.playLeverToggle(nowOn);
         }
       }
     }
@@ -747,6 +765,8 @@ class HeistScene extends Phaser.Scene {
         .setOrigin(0.5);
 
       btnBg.on("pointerdown", () => {
+        sfx.unlock();
+        sfx.playUiClick();
         this.setSelectorOpen(false);
         this.buildLevel(idx);
       });
@@ -949,10 +969,12 @@ class HeistScene extends Phaser.Scene {
 
     if (this.loopNumber >= this.maxLoops) {
       this.levelFinished = true;
+      sfx.playTrapHit();
       this.statusText.setText("OUT OF TIME LOOPS! Press X to reset level").setColor("#f87171");
       return;
     }
 
+    sfx.playRewind();
     this.isRewinding = true;
     this.rewindElapsedMs = 0;
     this.rewindTicks = completedRecording.ticks;
@@ -1127,7 +1149,7 @@ class HeistScene extends Phaser.Scene {
           }
         }
         if (this.currentTickIndex < echo.recording.ticks.length && frame.action === "use") {
-          this.triggerUseAction(frame.x, frame.y);
+          this.triggerUseAction(frame.x, frame.y, false);
         }
         entityPositions.push({ x: frame.x, y: frame.y });
       }
@@ -1155,6 +1177,8 @@ class HeistScene extends Phaser.Scene {
         (this.keyEnter && Phaser.Input.Keyboard.JustDown(this.keyEnter)) ||
         (this.keySpace && Phaser.Input.Keyboard.JustDown(this.keySpace))
       ) {
+        sfx.unlock();
+        sfx.playUiClick();
         this.briefingVisible = false;
         this.briefingGroup?.setVisible(false);
       }
@@ -1162,11 +1186,15 @@ class HeistScene extends Phaser.Scene {
     }
 
     if (this.keyL && Phaser.Input.Keyboard.JustDown(this.keyL)) {
+      sfx.unlock();
+      sfx.playUiClick();
       this.setSelectorOpen(!this.selectorVisible);
       return;
     }
 
     if (this.keyX && Phaser.Input.Keyboard.JustDown(this.keyX)) {
+      sfx.unlock();
+      sfx.playUiClick();
       this.setSelectorOpen(false);
       this.buildLevel(this.levelIndex);
       return;
@@ -1175,6 +1203,8 @@ class HeistScene extends Phaser.Scene {
     for (let i = 0; i < this.numberKeys.length; i++) {
       const k = this.numberKeys[i];
       if (k && Phaser.Input.Keyboard.JustDown(k) && i < LEVELS.length) {
+        sfx.unlock();
+        sfx.playUiClick();
         this.setSelectorOpen(false);
         this.buildLevel(i);
         return;
@@ -1201,6 +1231,7 @@ class HeistScene extends Phaser.Scene {
     const dt = deltaMs / 1000;
 
     if (this.keyR && Phaser.Input.Keyboard.JustDown(this.keyR)) {
+      sfx.unlock();
       this.finishCurrentLoop();
       return;
     }
@@ -1237,8 +1268,9 @@ class HeistScene extends Phaser.Scene {
     this.checkAutoGemPickup();
 
     if (this.keyE && Phaser.Input.Keyboard.JustDown(this.keyE)) {
+      sfx.unlock();
       this.pendingAction = "use";
-      this.triggerUseAction(this.playerX, this.playerY);
+      this.triggerUseAction(this.playerX, this.playerY, true);
     }
 
     this.timeLeftSec = Math.max(0, this.timeLeftSec - dt);
@@ -1264,6 +1296,7 @@ class HeistScene extends Phaser.Scene {
         this.levelFinished = true;
         const parTag = this.loopNumber <= this.level.data.parLoops ? "UNDER/AT PAR!" : "OVER PAR";
         if (this.levelIndex + 1 < LEVELS.length) {
+          sfx.playLevelWin(false);
           this.statusText
             .setText(
               `LVL ${this.level.data.id} DONE in ${this.loopNumber} loop(s) [${parTag}] -> Next...`
@@ -1273,6 +1306,7 @@ class HeistScene extends Phaser.Scene {
             this.buildLevel(this.levelIndex + 1);
           });
         } else {
+          sfx.playLevelWin(true);
           this.statusText
             .setText(`ALL LEVELS COMPLETE! (${this.loopNumber}/${this.level.data.parLoops} par) | X = Reset`)
             .setColor("#38f8ff");
