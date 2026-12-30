@@ -1,11 +1,9 @@
-﻿export type TileChar = "#" | "." | "S" | "G" | "E" | "P" | "L" | "D";
-
-export interface GridPoint {
+﻿export interface GridPoint {
   col: number;
   row: number;
 }
 
-export interface ObjectLink {
+export interface LevelLink {
   source: GridPoint;
   target: GridPoint;
 }
@@ -13,11 +11,10 @@ export interface ObjectLink {
 export interface LevelData {
   id: number;
   name: string;
-  parLoops: number;
   tileSize: number;
+  parLoops: number;
   grid: string[];
-  hints: string[];
-  links?: ObjectLink[];
+  links: LevelLink[];
 }
 
 export interface ParsedLevel {
@@ -30,15 +27,19 @@ export interface ParsedLevel {
   plates: GridPoint[];
   levers: GridPoint[];
   doors: GridPoint[];
-  links: ObjectLink[];
+  hazards: GridPoint[];
+  links: LevelLink[];
 }
 
 export function pointKey(pt: GridPoint): string {
   return `${pt.col},${pt.row}`;
 }
 
-export function samePoint(a: GridPoint, b: GridPoint): boolean {
-  return a.col === b.col && a.row === b.row;
+export function tileCenterPx(col: number, row: number, tileSize: number): { x: number; y: number } {
+  return {
+    x: col * tileSize + tileSize / 2,
+    y: row * tileSize + tileSize / 2,
+  };
 }
 
 export function parseLevel(data: LevelData): ParsedLevel {
@@ -46,29 +47,25 @@ export function parseLevel(data: LevelData): ParsedLevel {
   const cols = rows > 0 ? data.grid[0].length : 0;
 
   let spawn: GridPoint = { col: 1, row: 1 };
-  let gemPos: GridPoint = { col: 1, row: 1 };
-  let exitPos: GridPoint = { col: 1, row: 1 };
+  let gemPos: GridPoint = { col: 10, row: 3 };
+  let exitPos: GridPoint = { col: Math.max(1, cols - 2), row: 3 };
   const plates: GridPoint[] = [];
   const levers: GridPoint[] = [];
   const doors: GridPoint[] = [];
+  const hazards: GridPoint[] = [];
 
-  for (let row = 0; row < rows; row++) {
-    const line = data.grid[row];
-    for (let col = 0; col < line.length; col++) {
-      const ch = line[col];
-      if (ch === "S") {
-        spawn = { col, row };
-      } else if (ch === "G") {
-        gemPos = { col, row };
-      } else if (ch === "E") {
-        exitPos = { col, row };
-      } else if (ch === "P") {
-        plates.push({ col, row });
-      } else if (ch === "L") {
-        levers.push({ col, row });
-      } else if (ch === "D") {
-        doors.push({ col, row });
-      }
+  for (let r = 0; r < rows; r++) {
+    const line = data.grid[r];
+    for (let c = 0; c < line.length; c++) {
+      const ch = line[c];
+      const pt = { col: c, row: r };
+      if (ch === "S") spawn = pt;
+      else if (ch === "G") gemPos = pt;
+      else if (ch === "E") exitPos = pt;
+      else if (ch === "P") plates.push(pt);
+      else if (ch === "L") levers.push(pt);
+      else if (ch === "D") doors.push(pt);
+      else if (ch === "^") hazards.push(pt);
     }
   }
 
@@ -82,6 +79,7 @@ export function parseLevel(data: LevelData): ParsedLevel {
     plates,
     levers,
     doors,
+    hazards,
     links: data.links ?? [],
   };
 }
@@ -92,22 +90,27 @@ export function isDoorOpen(
   activePlateKeys: Set<string>,
   toggledLeverKeys: Set<string>
 ): boolean {
-  const matchingLinks = level.links.filter((lnk) => samePoint(lnk.target, door));
-  if (matchingLinks.length === 0) {
-    return false;
-  }
+  const targetKey = pointKey(door);
+  const incomingLinks = level.links.filter((lnk) => pointKey(lnk.target) === targetKey);
+  if (incomingLinks.length === 0) return false;
 
-  return matchingLinks.every((lnk) => {
-    const key = pointKey(lnk.source);
-    return activePlateKeys.has(key) || toggledLeverKeys.has(key);
-  });
+  const leverSet = new Set(level.levers.map(pointKey));
+  const plateSet = new Set(level.plates.map(pointKey));
+
+  const leverLinks = incomingLinks.filter((lnk) => leverSet.has(pointKey(lnk.source)));
+  const plateLinks = incomingLinks.filter((lnk) => plateSet.has(pointKey(lnk.source)));
+
+  const leversOk = leverLinks.every((lnk) => toggledLeverKeys.has(pointKey(lnk.source)));
+  const platesOk = plateLinks.every((lnk) => activePlateKeys.has(pointKey(lnk.source)));
+
+  return leversOk && platesOk;
 }
 
 export function isBlockedAt(
   level: ParsedLevel,
   col: number,
   row: number,
-  openDoorKeys: Set<string> = new Set()
+  openDoorKeys: Set<string>
 ): boolean {
   if (row < 0 || row >= level.rows || col < 0 || col >= level.cols) {
     return true;
@@ -120,11 +123,4 @@ export function isBlockedAt(
     return !openDoorKeys.has(`${col},${row}`);
   }
   return false;
-}
-
-export function tileCenterPx(col: number, row: number, tileSize: number): { x: number; y: number } {
-  return {
-    x: col * tileSize + tileSize / 2,
-    y: row * tileSize + tileSize / 2,
-  };
 }

@@ -60,6 +60,7 @@ class HeistScene extends Phaser.Scene {
   private doorsGfx?: Phaser.GameObjects.Graphics;
   private platesGfx?: Phaser.GameObjects.Graphics;
   private leversGfx?: Phaser.GameObjects.Graphics;
+  private hazardsGfx?: Phaser.GameObjects.Graphics;
   private player!: Phaser.GameObjects.Arc;
   private gemSprite?: Phaser.GameObjects.Star;
   private carriedGemBadge?: Phaser.GameObjects.Star;
@@ -194,7 +195,7 @@ class HeistScene extends Phaser.Scene {
     if (!this.showTouchControls) {
       this.guideText
         ?.setText(
-          "Use WASD to move • Touch the white star to auto-pick up • Reach green E exit • R = Loop, X = Reset, L = Menu"
+          "Use WASD to move • Avoid red ^ traps • Touch star for gem • Reach green E • R = Loop, X = Reset, L = Menu"
         )
         .setPosition(viewW / 2, viewH - 22)
         .setVisible(true);
@@ -451,7 +452,7 @@ class HeistScene extends Phaser.Scene {
       "1. MOVE: Use WASD / Arrows (or touch stick on mobile).",
       "2. STEAL GEM: Touch the white star to auto-pick it up.",
       "3. ESCAPE: Carry the gem to the green E exit box.",
-      "4. TIME LOOPS: Press R to rewind—echoes hold plates open.",
+      "4. TIME LOOPS & TRAPS: Press R to rewind; red ^ traps rewind you!",
     ];
 
     bullets.forEach((line, idx) => {
@@ -459,7 +460,7 @@ class HeistScene extends Phaser.Scene {
         .text(-w / 2 + 22, -h / 2 + 76 + idx * 36, line, {
           fontFamily: "monospace",
           fontSize: "11.5px",
-          color: idx === 3 ? "#c4b5fd" : "#e2e8f0",
+          color: idx === 3 ? "#fb7185" : "#e2e8f0",
           wordWrap: { width: w - 44 },
         })
         .setOrigin(0, 0.5);
@@ -587,6 +588,25 @@ class HeistScene extends Phaser.Scene {
       this.leversGfx?.lineStyle(2, 0xffffff, 0.9);
       this.leversGfx?.strokeCircle(center.x, center.y, 11);
     }
+
+    this.hazardsGfx?.clear();
+    for (const hazard of this.level.hazards) {
+      const x = hazard.col * tileSize;
+      const y = hazard.row * tileSize;
+      this.hazardsGfx?.fillStyle(0xe11d48, 0.35);
+      this.hazardsGfx?.fillRect(x + 4, y + 4, tileSize - 8, tileSize - 8);
+      this.hazardsGfx?.lineStyle(2, 0xfb7185, 0.95);
+      this.hazardsGfx?.strokeRect(x + 4, y + 4, tileSize - 8, tileSize - 8);
+      this.hazardsGfx?.fillStyle(0xfb7185, 1);
+      this.hazardsGfx?.fillTriangle(
+        x + tileSize * 0.25,
+        y + tileSize * 0.72,
+        x + tileSize * 0.5,
+        y + tileSize * 0.25,
+        x + tileSize * 0.75,
+        y + tileSize * 0.72
+      );
+    }
   }
 
   private updatePlatesFromEntities(positions: Array<{ x: number; y: number }>): void {
@@ -600,6 +620,20 @@ class HeistScene extends Phaser.Scene {
       );
       if (isSteppedOn) {
         this.activePlateKeys.add(pointKey(plate));
+      }
+    }
+  }
+
+  private checkHazardHit(): void {
+    if (this.isRewinding || this.levelFinished) return;
+    const tileSize = this.level.data.tileSize;
+    for (const hazard of this.level.hazards) {
+      const center = tileCenterPx(hazard.col, hazard.row, tileSize);
+      const dist = Phaser.Math.Distance.Between(this.playerX, this.playerY, center.x, center.y);
+      if (dist <= tileSize * 0.36) {
+        this.statusText.setText("TRAP HIT! Rewinding loop...").setColor("#fb7185");
+        this.finishCurrentLoop();
+        return;
       }
     }
   }
@@ -787,10 +821,11 @@ class HeistScene extends Phaser.Scene {
       this.drawDottedLine(linksGfx, a.x, a.y, b.x, b.y, 0xc084fc);
     }
 
+    this.hazardsGfx = this.add.graphics();
     this.platesGfx = this.add.graphics();
     this.leversGfx = this.add.graphics();
     this.doorsGfx = this.add.graphics();
-    this.worldContainer.add([this.platesGfx, this.leversGfx, this.doorsGfx]);
+    this.worldContainer.add([this.hazardsGfx, this.platesGfx, this.leversGfx, this.doorsGfx]);
 
     this.exitPx = tileCenterPx(this.level.exitPos.col, this.level.exitPos.row, tileSize);
     gfx.lineStyle(2, 0x4ade80, 0.9);
@@ -1195,6 +1230,10 @@ class HeistScene extends Phaser.Scene {
 
     this.player.setPosition(this.playerX, this.playerY);
     this.carriedGemBadge?.setPosition(this.playerX, this.playerY - 22);
+    this.checkHazardHit();
+    if (this.isRewinding || this.levelFinished) {
+      return;
+    }
     this.checkAutoGemPickup();
 
     if (this.keyE && Phaser.Input.Keyboard.JustDown(this.keyE)) {
