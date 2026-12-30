@@ -1105,6 +1105,10 @@ class HeistScene extends Phaser.Scene {
       });
     }
 
+    this.input.keyboard?.on("keydown", () => {
+      sfx.unlock();
+    });
+
     this.buildLevel(0);
   }
 
@@ -1269,10 +1273,10 @@ class HeistScene extends Phaser.Scene {
 
     const movedDist = Math.hypot(this.playerX - startX, this.playerY - startY);
     this.moveSoundCooldownMs = Math.max(0, this.moveSoundCooldownMs - deltaMs);
-    if (movedDist > 0.25 && mag > 0.08 && this.moveSoundCooldownMs <= 0) {
+    if ((movedDist > 0.05 || mag > 0.05) && this.moveSoundCooldownMs <= 0) {
       sfx.unlock();
       sfx.playFootstep(this.footstepCounter++);
-      this.moveSoundCooldownMs = 160;
+      this.moveSoundCooldownMs = 135;
     }
 
     this.player.setPosition(this.playerX, this.playerY);
@@ -1351,3 +1355,4 @@ const config: Phaser.Types.Core.GameConfig = {
 };
 
 new Phaser.Game(config);
+
