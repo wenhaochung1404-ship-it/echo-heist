@@ -2076,7 +2076,7 @@ function initLeaderboardClient(): void {
   for (let i = 1; i <= LEVELS.length; i++) {
     const opt = document.createElement("option");
     opt.value = String(i);
-    opt.textContent = Level ;
+    opt.textContent = `Level ${i}`;
     levelSelect.appendChild(opt);
   }
   headerEl?.appendChild(levelSelect);
