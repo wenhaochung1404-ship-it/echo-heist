@@ -2165,7 +2165,7 @@ function initLeaderboardClient(): void {
   const fetchLeaderboard = async () => {
     try {
       const base = getLeaderboardApiBase();
-      const res = await fetch(${base}/api/leaderboard?levelId=, { cache: "no-store" });
+      const res = await fetch(`${base}/api/leaderboard?levelId=${selectedLevel}`, { cache: "no-store" });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
       if (Array.isArray(data?.entries)) {
