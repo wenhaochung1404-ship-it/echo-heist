@@ -1945,7 +1945,7 @@ function getLeaderboardApiBase(): string {
     typeof import.meta !== "undefined" && (import.meta as unknown as { env?: Record<string, string> }).env
       ? (import.meta as unknown as { env?: Record<string, string> }).env?.VITE_LEADERBOARD_API
       : "";
-  const rawBase = (winOverride || envOverride || "http://localhost:2567").trim();
+  const rawBase = (winOverride || envOverride || "https://echo-heist.onrender.com").trim();
   return rawBase.replace(/\/+$/, "");
 }
 
@@ -1957,6 +1957,7 @@ function formatSyncCountdown(nextSyncAt: number): string {
 }
 
 function initLeaderboardClient(): void {
+  (window as unknown as { __ECHO_SERVER_URL__?: string }).__ECHO_SERVER_URL__ = (window as unknown as { __ECHO_SERVER_URL__?: string }).__ECHO_SERVER_URL__ || "https://echo-heist.onrender.com";
   if (document.getElementById("echo-leaderboard-hud")) return;
 
   let entries: ClientLeaderboardEntry[] = [];
@@ -2209,3 +2210,4 @@ function initLeaderboardClient(): void {
 }
 
 initLeaderboardClient();
+
