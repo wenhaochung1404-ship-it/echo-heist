@@ -1,4 +1,4 @@
-﻿import type { LoopRecording } from "./loopTypes";
+import type { LoopRecording } from "./loopTypes";
 
 export type LoopSyncMessage =
   | {

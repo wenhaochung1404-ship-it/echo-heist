@@ -1,4 +1,4 @@
-﻿
+
 const USERNAME_STORAGE_KEY = "echo_heist_username";
 
 function sanitizeUsername(input: string): string {

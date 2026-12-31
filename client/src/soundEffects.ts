@@ -1,4 +1,4 @@
-﻿class SoundEffects {
+class SoundEffects {
   private ctx: AudioContext | null = null;
   public muted = false;
 

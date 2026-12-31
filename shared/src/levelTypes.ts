@@ -1,4 +1,4 @@
-﻿export interface GridPoint {
+export interface GridPoint {
   col: number;
   row: number;
 }

@@ -1,4 +1,4 @@
-﻿import type { LoopRecording } from "../../shared/src/loopTypes";
+import type { LoopRecording } from "../../shared/src/loopTypes";
 import type { LoopSyncMessage } from "../../shared/src/loopSync";
 
 type SyncListener = (msg: LoopSyncMessage) => void;

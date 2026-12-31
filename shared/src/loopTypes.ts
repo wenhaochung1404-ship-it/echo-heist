@@ -1,4 +1,4 @@
-﻿export const LOOP_DURATION_SEC = 30;
+export const LOOP_DURATION_SEC = 30;
 export const TICK_RATE_HZ = 20;
 export const TICK_INTERVAL_MS = 1000 / TICK_RATE_HZ;
 export const MAX_TICKS_PER_LOOP = LOOP_DURATION_SEC * TICK_RATE_HZ;
