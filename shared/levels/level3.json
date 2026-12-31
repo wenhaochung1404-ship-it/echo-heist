@@ -2,7 +2,7 @@
   "id": 3,
   "name": "Twin Plates",
   "tileSize": 48,
-  "parLoops": 3,
+  "parLoops": 5,
   "grid": [
     "###################",
     "#S..#.............#",
@@ -18,3 +18,5 @@
     { "source": { "col": 3, "row": 6 }, "target": { "col": 7, "row": 4 } }
   ]
 }
+
+

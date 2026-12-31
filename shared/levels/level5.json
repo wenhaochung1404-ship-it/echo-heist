@@ -2,7 +2,7 @@
   "id": 5,
   "name": "The Relay",
   "tileSize": 48,
-  "parLoops": 4,
+  "parLoops": 5,
   "grid": [
     "###################",
     "#S..#...#.^.#....E#",
@@ -19,3 +19,5 @@
     { "source": { "col": 10, "row": 4 }, "target": { "col": 12, "row": 2 } }
   ]
 }
+
+

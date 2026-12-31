@@ -1,4 +1,13 @@
-export default {
-  server: { allowedHosts: true }
-}
+﻿import path from "node:path";
+import { fileURLToPath } from "node:url";
 
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+
+export default {
+  root: __dirname,
+  server: { allowedHosts: true },
+  build: {
+    outDir: path.join(__dirname, "dist"),
+    emptyOutDir: true,
+  },
+};

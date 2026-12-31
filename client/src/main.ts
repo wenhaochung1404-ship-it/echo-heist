@@ -1,12 +1,153 @@
-﻿import Phaser from "phaser";
+﻿
+const USERNAME_STORAGE_KEY = "echo_heist_username";
+
+function sanitizeUsername(input: string): string {
+  return input.trim().replace(/\s+/g, " ");
+}
+
+function validateUsername(name: string): string | null {
+  if (name.length < 2) return "Username must be at least 2 characters.";
+  if (name.length > 16) return "Username must be 16 characters or fewer.";
+  if (!/^[A-Za-z0-9 _-]+$/.test(name)) {
+    return "Use only letters, numbers, spaces, _ or -.";
+  }
+  return null;
+}
+
+function showUsernameGate(onConfirmed: (username: string) => void): void {
+  const existing = document.getElementById("echo-username-gate");
+  if (existing) existing.remove();
+
+  const saved = sanitizeUsername(localStorage.getItem(USERNAME_STORAGE_KEY) || "");
+
+  const backdrop = document.createElement("div");
+  backdrop.id = "echo-username-gate";
+  Object.assign(backdrop.style, {
+    position: "fixed",
+    inset: "0",
+    background: "rgba(2, 6, 23, 0.88)",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    zIndex: "9999",
+    fontFamily: "monospace",
+  });
+
+  const card = document.createElement("div");
+  Object.assign(card.style, {
+    width: "min(92vw, 380px)",
+    background: "#0f172a",
+    border: "2px solid #38f8ff",
+    borderRadius: "8px",
+    padding: "22px",
+    color: "#f8fafc",
+    boxShadow: "0 12px 32px rgba(0, 0, 0, 0.6)",
+  });
+
+  const title = document.createElement("div");
+  title.textContent = "ENTER OPERATIVE USERNAME";
+  Object.assign(title.style, {
+    fontSize: "16px",
+    fontWeight: "bold",
+    color: "#38f8ff",
+    marginBottom: "8px",
+  });
+
+  const hint = document.createElement("div");
+  hint.textContent = "2-16 chars. Required to play and appear on the leaderboard.";
+  Object.assign(hint.style, {
+    fontSize: "12px",
+    color: "#94a3b8",
+    marginBottom: "14px",
+  });
+
+  const input = document.createElement("input");
+  input.type = "text";
+  input.maxLength = 16;
+  input.value = saved;
+  input.placeholder = "e.g. GhostRunner";
+  Object.assign(input.style, {
+    width: "100%",
+    boxSizing: "border-box",
+    padding: "10px 12px",
+    fontSize: "14px",
+    fontFamily: "monospace",
+    color: "#f8fafc",
+    background: "#020617",
+    border: "1px solid #475569",
+    borderRadius: "6px",
+    outline: "none",
+  });
+
+  const errorText = document.createElement("div");
+  Object.assign(errorText.style, {
+    minHeight: "18px",
+    fontSize: "12px",
+    color: "#fb7185",
+    marginTop: "8px",
+    marginBottom: "12px",
+  });
+
+  const button = document.createElement("button");
+  button.type = "button";
+  button.textContent = "CONFIRM & PLAY";
+  Object.assign(button.style, {
+    width: "100%",
+    padding: "10px 14px",
+    fontSize: "13px",
+    fontWeight: "bold",
+    fontFamily: "monospace",
+    color: "#020617",
+    background: "#38f8ff",
+    border: "none",
+    borderRadius: "6px",
+    cursor: "pointer",
+  });
+
+  const submit = () => {
+    const cleaned = sanitizeUsername(input.value);
+    const err = validateUsername(cleaned);
+    if (err) {
+      errorText.textContent = err;
+      input.focus();
+      return;
+    }
+    localStorage.setItem(USERNAME_STORAGE_KEY, cleaned);
+    backdrop.remove();
+    onConfirmed(cleaned);
+  };
+
+  input.addEventListener("keydown", (e) => {
+    e.stopPropagation();
+    if (e.key === "Enter") {
+      e.preventDefault();
+      submit();
+    }
+  });
+  button.addEventListener("click", submit);
+
+  card.append(title, hint, input, errorText, button);
+  backdrop.appendChild(card);
+  document.body.appendChild(backdrop);
+
+  setTimeout(() => {
+    input.focus();
+    input.select();
+  }, 0);
+}
+import Phaser from "phaser";
 import level1Data from "../../shared/levels/level1.json";
 import level2Data from "../../shared/levels/level2.json";
 import level3Data from "../../shared/levels/level3.json";
 import level4Data from "../../shared/levels/level4.json";
 import level5Data from "../../shared/levels/level5.json";
+import level6NewData from "../../shared/levels/level6_new.json";
 import level6Data from "../../shared/levels/level6.json";
 import level7Data from "../../shared/levels/level7.json";
 import level8Data from "../../shared/levels/level8.json";
+import level9Data from "../../shared/levels/level9.json";
+import level10Data from "../../shared/levels/level10.json";
+import level12BossData from "../../shared/levels/level12_boss.json";
 import {
   isBlockedAt,
   isDoorOpen,
@@ -48,14 +189,18 @@ interface ActiveEcho {
 }
 
 const LEVELS: LevelData[] = [
-  level1Data as LevelData,
-  level2Data as LevelData,
-  level3Data as LevelData,
-  level4Data as LevelData,
-  level5Data as LevelData,
-  level6Data as LevelData,
-  level7Data as LevelData,
-  level8Data as LevelData,
+  ({ ...level1Data, links: (level1Data as { links?: LevelData["links"] }).links ?? [] } as LevelData),
+  ({ ...level2Data, links: (level2Data as { links?: LevelData["links"] }).links ?? [] } as LevelData),
+  ({ ...level3Data, links: (level3Data as { links?: LevelData["links"] }).links ?? [] } as LevelData),
+  ({ ...level4Data, links: (level4Data as { links?: LevelData["links"] }).links ?? [] } as LevelData),
+  ({ ...level5Data, links: (level5Data as { links?: LevelData["links"] }).links ?? [] } as LevelData),
+  ({ ...level6NewData, links: (level6NewData as { links?: LevelData["links"] }).links ?? [] } as LevelData),
+  ({ ...level6Data, links: (level6Data as { links?: LevelData["links"] }).links ?? [] } as LevelData),
+  ({ ...level7Data, links: (level7Data as { links?: LevelData["links"] }).links ?? [] } as LevelData),
+  ({ ...level8Data, links: (level8Data as { links?: LevelData["links"] }).links ?? [] } as LevelData),
+  ({ ...level9Data, links: (level9Data as { links?: LevelData["links"] }).links ?? [] } as LevelData),
+  ({ ...level10Data, links: (level10Data as { links?: LevelData["links"] }).links ?? [] } as LevelData),
+  ({ ...level12BossData, links: (level12BossData as { links?: LevelData["links"] }).links ?? [] } as LevelData),
 ];
 
 function detectHardwareTouch(): boolean {
@@ -75,12 +220,21 @@ class HeistScene extends Phaser.Scene {
   private platesGfx?: Phaser.GameObjects.Graphics;
   private leversGfx?: Phaser.GameObjects.Graphics;
   private hazardsGfx?: Phaser.GameObjects.Graphics;
+  private fogGfx?: Phaser.GameObjects.Graphics;
+  private discoveredTileKeys: Set<string> = new Set();
+  private minesGfx?: Phaser.GameObjects.Graphics;
+  private minePoints: GridPoint[] = [];
   private player!: Phaser.GameObjects.Arc;
   private gemSprite?: Phaser.GameObjects.Star;
   private carriedGemBadge?: Phaser.GameObjects.Star;
 
   private loopText!: Phaser.GameObjects.Text;
   private timerText!: Phaser.GameObjects.Text;
+  private progressBarGfx?: Phaser.GameObjects.Graphics;
+  private progressZeroText?: Phaser.GameObjects.Text;
+  private progressThirtyText?: Phaser.GameObjects.Text;
+  private progressBarWidth = 180;
+  private progressBarHeight = 14;
   private statusText!: Phaser.GameObjects.Text;
   private guideText!: Phaser.GameObjects.Text;
   private briefingGroup?: Phaser.GameObjects.Container;
@@ -309,7 +463,7 @@ class HeistScene extends Phaser.Scene {
       }
     }
 
-    this.timerText?.setPosition(viewW / 2, 10);
+    this.updateLoopProgressBar();
     this.statusText?.setWordWrapWidth(viewW - 32);
     this.guideText?.setWordWrapWidth(viewW - 32);
     this.selectorGroup?.setPosition(viewW / 2, viewH / 2);
@@ -409,12 +563,7 @@ class HeistScene extends Phaser.Scene {
       }
     });
 
-    const makeTouchBtn = (
-      role: "loop" | "reset" | "menu",
-      label: string,
-      colorHex: number,
-      onPress: () => void
-    ) => {
+    const makeTouchBtn = (role: "loop" | "menu" | "reset" | "room" | "copy" | "paste", label: string, colorHex: number, onPress: () => void): void => {
       const bg = this.add
         .rectangle(0, 0, 86, 30, 0x0d2240, 0.24)
         .setAlpha(0.65)
@@ -627,6 +776,19 @@ class HeistScene extends Phaser.Scene {
   private checkHazardHit(): void {
     if (this.isRewinding || this.levelFinished) return;
     const tileSize = this.level.data.tileSize;
+    for (const mine of this.minePoints) {
+      const center = tileCenterPx(mine.col, mine.row, tileSize);
+      const dist = Phaser.Math.Distance.Between(this.playerX, this.playerY, center.x, center.y);
+      if (dist <= tileSize * 0.34) {
+        this.playerX = this.spawnPx.x;
+        this.playerY = this.spawnPx.y;
+        this.player?.setPosition(this.playerX, this.playerY);
+        sfx.playTrapHit();
+        this.statusText.setText("MINE HIT! Teleported to spawn (+1 loop)").setColor("#facc15");
+        this.finishCurrentLoop();
+        return;
+      }
+    }
     for (const hazard of this.level.hazards) {
       const center = tileCenterPx(hazard.col, hazard.row, tileSize);
       const dist = Phaser.Math.Distance.Between(this.playerX, this.playerY, center.x, center.y);
@@ -835,11 +997,150 @@ class HeistScene extends Phaser.Scene {
       this.drawDottedLine(linksGfx, a.x, a.y, b.x, b.y, 0xc084fc);
     }
 
+    this.minesGfx = this.add.graphics();
     this.hazardsGfx = this.add.graphics();
+            this.minesGfx?.clear();
+    if (this.level.data.id >= 6) {
+      const fixedMinesByLevel: Record<number, GridPoint[]> = {
+        6: [
+          { col: 3, row: 2 },
+          { col: 7, row: 3 },
+          { col: 11, row: 2 },
+          { col: 15, row: 4 },
+          { col: 6, row: 7 },
+          { col: 14, row: 8 },
+        ],
+        7: [
+          { col: 3, row: 2 },
+          { col: 8, row: 2 },
+          { col: 13, row: 3 },
+          { col: 5, row: 6 },
+          { col: 11, row: 7 },
+          { col: 16, row: 8 },
+        ],
+        8: [
+          { col: 4, row: 2 },
+          { col: 9, row: 3 },
+          { col: 14, row: 2 },
+          { col: 6, row: 6 },
+          { col: 12, row: 7 },
+          { col: 17, row: 6 },
+        ],
+        9: [
+          { col: 3, row: 3 },
+          { col: 8, row: 2 },
+          { col: 13, row: 4 },
+          { col: 5, row: 7 },
+          { col: 10, row: 8 },
+          { col: 16, row: 7 },
+        ],
+        10: [
+          { col: 4, row: 2 },
+          { col: 9, row: 4 },
+          { col: 14, row: 2 },
+          { col: 6, row: 7 },
+          { col: 12, row: 6 },
+          { col: 17, row: 8 },
+        ],
+        11: [
+          { col: 3, row: 2 },
+          { col: 7, row: 4 },
+          { col: 12, row: 2 },
+          { col: 16, row: 3 },
+          { col: 5, row: 7 },
+          { col: 11, row: 8 },
+          { col: 15, row: 7 },
+        ],
+        12: [
+          { col: 3, row: 2 },
+          { col: 8, row: 3 },
+          { col: 13, row: 2 },
+          { col: 18, row: 4 },
+          { col: 6, row: 7 },
+          { col: 11, row: 8 },
+          { col: 16, row: 7 },
+        ],
+      };
+
+      const rawMines = fixedMinesByLevel[this.level.data.id] ?? [];
+      const forbiddenKeys = new Set<string>([
+        pointKey(this.level.spawn),
+        pointKey(this.level.exitPos),
+        pointKey(this.level.gemPos),
+        ...this.level.plates.map(pointKey),
+        ...this.level.levers.map(pointKey),
+        ...this.level.doors.map(pointKey),
+        ...this.level.hazards.map(pointKey),
+      ]);
+
+      const canReachExit = (extraMineKeys: Set<string>): boolean => {
+        const startKey = pointKey(this.level.spawn);
+        const goalKey = pointKey(this.level.exitPos);
+        if (extraMineKeys.has(startKey) || extraMineKeys.has(goalKey)) return false;
+
+        const visited = new Set<string>([startKey]);
+        const queue: GridPoint[] = [this.level.spawn];
+        const dirs = [
+          { dc: 1, dr: 0 },
+          { dc: -1, dr: 0 },
+          { dc: 0, dr: 1 },
+          { dc: 0, dr: -1 },
+        ];
+
+        while (queue.length > 0) {
+          const cur = queue.shift()!;
+          const curKey = pointKey(cur);
+          if (curKey === goalKey) return true;
+
+          for (const d of dirs) {
+            const nc = cur.col + d.dc;
+            const nr = cur.row + d.dr;
+            if (nr < 0 || nr >= this.level.rows || nc < 0 || nc >= this.level.cols) continue;
+            const nKey = `${nc},${nr}`;
+            if (visited.has(nKey) || extraMineKeys.has(nKey)) continue;
+            const ch = this.level.data.grid[nr]?.[nc];
+            if (!ch || ch === "#") continue;
+            visited.add(nKey);
+            queue.push({ col: nc, row: nr });
+          }
+        }
+        return false;
+      };
+
+      const activeMineKeys = new Set<string>();
+      for (const pt of rawMines) {
+        const key = pointKey(pt);
+        const distFromSpawn = Math.abs(pt.col - this.level.spawn.col) + Math.abs(pt.row - this.level.spawn.row);
+        const distFromExit = Math.abs(pt.col - this.level.exitPos.col) + Math.abs(pt.row - this.level.exitPos.row);
+        if (
+          pt.row > 0 &&
+          pt.row < this.level.rows - 1 &&
+          pt.col > 0 &&
+          pt.col < this.level.cols - 1 &&
+          distFromSpawn >= 3 &&
+          distFromExit >= 2 &&
+          this.level.data.grid[pt.row]?.[pt.col] === "." &&
+          !forbiddenKeys.has(key) &&
+          !activeMineKeys.has(key)
+        ) {
+          const trialKeys = new Set<string>(activeMineKeys);
+          trialKeys.add(key);
+          if (canReachExit(trialKeys)) {
+            activeMineKeys.add(key);
+            this.minePoints.push(pt);
+            const center = tileCenterPx(pt.col, pt.row, tileSize);
+            this.minesGfx?.lineStyle(2, 0xfacc15, 0.95);
+            this.minesGfx?.strokeCircle(center.x, center.y, tileSize * 0.24);
+            this.minesGfx?.fillStyle(0xf59e0b, 0.85);
+            this.minesGfx?.fillCircle(center.x, center.y, tileSize * 0.11);
+          }
+        }
+      }
+    }
     this.platesGfx = this.add.graphics();
     this.leversGfx = this.add.graphics();
     this.doorsGfx = this.add.graphics();
-    this.worldContainer.add([this.hazardsGfx, this.platesGfx, this.leversGfx, this.doorsGfx]);
+    this.worldContainer.add([this.minesGfx, this.hazardsGfx, this.platesGfx, this.leversGfx, this.doorsGfx]);
 
     this.exitPx = tileCenterPx(this.level.exitPos.col, this.level.exitPos.row, tileSize);
     gfx.lineStyle(2, 0x4ade80, 0.9);
@@ -861,13 +1162,16 @@ class HeistScene extends Phaser.Scene {
     this.playerX = this.spawnPx.x;
     this.playerY = this.spawnPx.y;
     this.player = this.add.circle(this.playerX, this.playerY, this.radius, this.playerColor);
-    this.player.setStrokeStyle(2, 0xffffff);
+    this.player.setStrokeStyle(2, 0xffffff).setDepth(16);
     this.worldContainer.add(this.player);
 
     this.carriedGemBadge = this.add
       .star(this.playerX, this.playerY - 22, 4, 4, 8, 0xffffff)
       .setVisible(false);
     this.worldContainer.add(this.carriedGemBadge);
+    this.discoveredTileKeys.clear();
+    this.fogGfx = this.add.graphics();
+    this.fogGfx.setDepth(15); this.worldContainer.add(this.fogGfx);
 
     this.rewindOverlay?.destroy();
     this.rewindBanner?.destroy();
@@ -892,8 +1196,75 @@ class HeistScene extends Phaser.Scene {
     }
 
   }
+  private revealFogAround(px: number, py: number): void {
+    if (!this.level || !this.fogGfx) return;
+    const tileSize = this.level.data.tileSize;
+    const centerCol = Math.floor(px / tileSize);
+    const centerRow = Math.floor(py / tileSize);
 
-  private startLoopState(nextLoopNum: number): void {
+    for (let r = centerRow - 1; r <= centerRow + 1; r++) {
+      for (let c = centerCol - 1; c <= centerCol + 1; c++) {
+        if (r >= 0 && r < this.level.rows && c >= 0 && c < this.level.cols) {
+          this.discoveredTileKeys.add(`${c},${r}`);
+        }
+      }
+    }
+    this.redrawFogOverlay();
+  }
+
+  private redrawFogOverlay(): void {
+    if (!this.level || !this.fogGfx) return;
+    const tileSize = this.level.data.tileSize;
+    this.fogGfx.clear();
+    this.fogGfx.fillStyle(0x020617, 1);
+
+    for (let r = 0; r < this.level.rows; r++) {
+      for (let c = 0; c < this.level.cols; c++) {
+        if (!this.discoveredTileKeys.has(`${c},${r}`)) {
+          this.fogGfx.fillRect(c * tileSize, r * tileSize, tileSize, tileSize);
+        }
+      }
+    }
+  }
+    private updateLoopProgressBar(): void {
+    const viewW = this.scale.width;
+    const barW = this.progressBarWidth;
+    const barH = 18;
+    const barX = Math.round(viewW / 2 - barW / 2);
+    const barY = 10;
+
+    const elapsed = Math.min(
+      LOOP_DURATION_SEC,
+      Math.max(0, LOOP_DURATION_SEC - this.timeLeftSec)
+    );
+    const ratio = LOOP_DURATION_SEC > 0 ? elapsed / LOOP_DURATION_SEC : 0;
+
+    const pad = 2;
+    const tileW = 14;
+    const tileH = Math.max(6, barH - pad * 2);
+    const travelW = Math.max(0, barW - pad * 2 - tileW);
+    const tileX = Math.round(barX + pad + travelW * ratio);
+    const tileY = barY + pad;
+
+    if (this.progressBarGfx) {
+      this.progressBarGfx.clear();
+      this.progressBarGfx.fillStyle(0x0f172a, 0.95);
+      this.progressBarGfx.fillRect(barX, barY, barW, barH);
+      this.progressBarGfx.lineStyle(2, 0x94a3b8, 0.95);
+      this.progressBarGfx.strokeRect(barX, barY, barW, barH);
+
+      // White tile moving from left (0) to right (30)
+      this.progressBarGfx.fillStyle(0xffffff, 1);
+      this.progressBarGfx.fillRect(tileX, tileY, tileW, tileH);
+    }
+
+    this.progressZeroText?.setPosition(barX - 8, barY + barH / 2);
+    this.progressThirtyText?.setPosition(barX + barW + 8, barY + barH / 2);
+    this.timerText?.setVisible(false);
+  }
+
+
+private startLoopState(nextLoopNum: number): void {
     this.hideSummaryCard();
     this.resetStick();
     this.loopNumber = nextLoopNum;
@@ -916,6 +1287,7 @@ class HeistScene extends Phaser.Scene {
     this.playerX = this.spawnPx.x;
     this.playerY = this.spawnPx.y;
     this.player.setPosition(this.playerX, this.playerY).setAlpha(1);
+    this.revealFogAround(this.playerX, this.playerY);
     this.gemSprite?.setVisible(true);
     this.carriedGemBadge?.setVisible(false).setPosition(this.playerX, this.playerY - 22);
 
@@ -953,7 +1325,7 @@ class HeistScene extends Phaser.Scene {
     this.refreshInteractiveVisuals();
 
     this.loopText.setText(`Loop ${this.loopNumber}/${this.maxLoops}`);
-    this.timerText.setText(`${this.timeLeftSec.toFixed(1)}s`).setColor("#f8fafc");
+    this.updateLoopProgressBar();
     this.statusText
       .setText(`Lvl ${this.level.data.id} (${this.level.data.name})`)
       .setColor("#fde047");
@@ -1056,6 +1428,27 @@ class HeistScene extends Phaser.Scene {
       .setDepth(30)
       .setScrollFactor(0);
 
+    this.progressBarGfx = this.add.graphics().setDepth(50).setScrollFactor(0).setVisible(true);
+    this.progressZeroText = this.add
+      .text(0, 0, "0", {
+        fontFamily: "monospace",
+        fontSize: "13px",
+        color: "#e2e8f0",
+      })
+      .setOrigin(1, 0.5)
+      .setDepth(50)
+      .setScrollFactor(0)
+      .setVisible(true);
+    this.progressThirtyText = this.add
+      .text(0, 0, "30", {
+        fontFamily: "monospace",
+        fontSize: "13px",
+        color: "#e2e8f0",
+      })
+      .setOrigin(0, 0.5)
+      .setDepth(50)
+      .setScrollFactor(0)
+      .setVisible(true);
     this.timerText = this.add
       .text(this.scale.width / 2, 10, "30.0s", {
         fontFamily: "monospace",
@@ -1065,6 +1458,7 @@ class HeistScene extends Phaser.Scene {
       .setOrigin(0.5, 0)
       .setDepth(30)
       .setScrollFactor(0);
+    this.updateLoopProgressBar();
 
     this.statusText = this.add
       .text(16, 32, "", {
@@ -1110,6 +1504,8 @@ class HeistScene extends Phaser.Scene {
         this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.SIX),
         this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.SEVEN),
         this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.EIGHT),
+        this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.NINE),
+        this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.ZERO),
       ];
       this.wasd = {
         W: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.W),
@@ -1402,6 +1798,7 @@ class HeistScene extends Phaser.Scene {
 
     this.player.setPosition(this.playerX, this.playerY);
     this.carriedGemBadge?.setPosition(this.playerX, this.playerY - 22);
+    this.revealFogAround(this.playerX, this.playerY);
     this.checkHazardHit();
     if (this.isRewinding || this.levelFinished) {
       return;
@@ -1415,10 +1812,7 @@ class HeistScene extends Phaser.Scene {
     }
 
     this.timeLeftSec = Math.max(0, this.timeLeftSec - dt);
-    this.timerText.setText(`${this.timeLeftSec.toFixed(1)}s`);
-    if (this.timeLeftSec <= 5) {
-      this.timerText.setColor("#fb7185");
-    }
+    this.updateLoopProgressBar();
 
     this.tickAccumulatorMs += safeDeltaMs;
     while (this.tickAccumulatorMs >= TICK_INTERVAL_MS) {
@@ -1461,7 +1855,7 @@ class HeistScene extends Phaser.Scene {
             .setColor("#38f8ff");
           this.showSummaryCard({
             mode: "all_complete",
-            title: "ALL 8 LEVELS CLEARED!",
+            title: "ALL 10 LEVELS CLEARED!",
             subtitle: `Final Rating: ${parTag}`,
             statsLines: [
               `Final Level Loops: ${this.loopNumber} / ${this.maxLoops} (Par ${this.level.data.parLoops})`,
@@ -1495,10 +1889,323 @@ const config: Phaser.Types.Core.GameConfig = {
   scene: [HeistScene],
 };
 
-new Phaser.Game(config);
+const __heistGame = new Phaser.Game(config);
+let __usernameGateActive = true;
+__heistGame.scene.scenes.forEach((s: Phaser.Scene) => s.scene.pause());
+__heistGame.events.once("ready", () => {
+  if (__usernameGateActive) {
+    __heistGame.scene.scenes.forEach((s: Phaser.Scene) => s.scene.pause());
+  }
+});
+showUsernameGate((confirmedUsername) => {
+  __usernameGateActive = false;
+  (window as unknown as { __ECHO_USERNAME__?: string }).__ECHO_USERNAME__ = confirmedUsername;
+  __heistGame.scene.scenes.forEach((s: Phaser.Scene) => s.scene.resume());
+});
 
 
 
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+interface ClientLeaderboardEntry {
+  username: string;
+  loops: number;
+  timeSec: number;
+  updatedAt: number;
+}
+
+const LEADERBOARD_SYNC_MS = 5 * 60 * 1000;
+
+function getLeaderboardApiBase(): string {
+  const winOverride = (window as unknown as { __ECHO_SERVER_URL__?: string }).__ECHO_SERVER_URL__;
+  const envOverride =
+    typeof import.meta !== "undefined" && (import.meta as unknown as { env?: Record<string, string> }).env
+      ? (import.meta as unknown as { env?: Record<string, string> }).env?.VITE_LEADERBOARD_API
+      : "";
+  const rawBase = (winOverride || envOverride || "http://localhost:2567").trim();
+  return rawBase.replace(/\/+$/, "");
+}
+
+function formatSyncCountdown(nextSyncAt: number): string {
+  const remSec = Math.max(0, Math.ceil((nextSyncAt - Date.now()) / 1000));
+  const mins = Math.floor(remSec / 60);
+  const secs = remSec % 60;
+  return `${mins}:${String(secs).padStart(2, "0")}`;
+}
+
+function initLeaderboardClient(): void {
+  if (document.getElementById("echo-leaderboard-hud")) return;
+
+  let entries: ClientLeaderboardEntry[] = [];
+  let nextSyncAt = Date.now() + LEADERBOARD_SYNC_MS;
+  let statusMessage = "Waiting for sync...";
+  let isOpen = false;
+
+  const hudWrap = document.createElement("div");
+  hudWrap.id = "echo-leaderboard-hud";
+  Object.assign(hudWrap.style, {
+    position: "fixed",
+    top: "10px",
+    right: "14px",
+    zIndex: "9500",
+    display: "flex",
+    gap: "8px",
+    fontFamily: "monospace",
+  });
+
+  const makeTopBtn = (label: string) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.textContent = label;
+    Object.assign(btn.style, {
+      padding: "5px 10px",
+      fontSize: "12px",
+      fontWeight: "bold",
+      fontFamily: "monospace",
+      color: "#e2e8f0",
+      background: "rgba(15, 23, 42, 0.9)",
+      border: "1px solid #38f8ff",
+      borderRadius: "5px",
+      cursor: "pointer",
+    });
+    return btn;
+  };
+
+  const boardBtn = makeTopBtn("LEADERBOARD");
+  const nameBtn = makeTopBtn("USERNAME");
+  hudWrap.append(boardBtn, nameBtn);
+  document.body.appendChild(hudWrap);
+
+  const modal = document.createElement("div");
+  modal.id = "echo-leaderboard-modal";
+  Object.assign(modal.style, {
+    position: "fixed",
+    inset: "0",
+    background: "rgba(2, 6, 23, 0.84)",
+    display: "none",
+    alignItems: "center",
+    justifyContent: "center",
+    zIndex: "9800",
+    fontFamily: "monospace",
+  });
+
+  const panel = document.createElement("div");
+  Object.assign(panel.style, {
+    width: "min(94vw, 480px)",
+    maxHeight: "80vh",
+    overflowY: "auto",
+    background: "#0f172a",
+    border: "2px solid #38f8ff",
+    borderRadius: "8px",
+    padding: "18px",
+    color: "#f8fafc",
+    boxShadow: "0 14px 36px rgba(0, 0, 0, 0.65)",
+  });
+
+  const headerRow = document.createElement("div");
+  Object.assign(headerRow.style, {
+    display: "flex",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: "8px",
+  });
+
+  const titleEl = document.createElement("div");
+  titleEl.textContent = "GLOBAL ECHO LEADERBOARD";
+  Object.assign(titleEl.style, {
+    fontSize: "15px",
+    fontWeight: "bold",
+    color: "#38f8ff",
+  });
+
+  const closeBtn = document.createElement("button");
+  closeBtn.type = "button";
+  closeBtn.textContent = "CLOSE";
+  Object.assign(closeBtn.style, {
+    padding: "4px 8px",
+    fontSize: "11px",
+    fontFamily: "monospace",
+    color: "#f8fafc",
+    background: "#1e293b",
+    border: "1px solid #475569",
+    borderRadius: "4px",
+    cursor: "pointer",
+  });
+
+  headerRow.append(titleEl, closeBtn);
+
+  const syncMetaEl = document.createElement("div");
+  Object.assign(syncMetaEl.style, {
+    fontSize: "11px",
+    color: "#94a3b8",
+    marginBottom: "12px",
+  });
+
+  const listEl = document.createElement("div");
+  panel.append(headerRow, syncMetaEl, listEl);
+  modal.appendChild(panel);
+  document.body.appendChild(modal);
+
+  const renderRows = () => {
+    syncMetaEl.textContent = `${statusMessage} | Auto-sync every 5m (next in ${formatSyncCountdown(nextSyncAt)})`;
+    listEl.innerHTML = "";
+
+    if (!entries.length) {
+      const empty = document.createElement("div");
+      empty.textContent = "No runs recorded yet. Fastest run with fewest loops takes #1.";
+      empty.style.fontSize = "12px";
+      empty.style.color = "#94a3b8";
+      listEl.appendChild(empty);
+      return;
+    }
+
+    const activeUser = (
+      (window as unknown as { __ECHO_USERNAME__?: string }).__ECHO_USERNAME__ ||
+      localStorage.getItem(USERNAME_STORAGE_KEY) ||
+      ""
+    ).toLowerCase();
+
+    entries.forEach((row, idx) => {
+      const item = document.createElement("div");
+      const isSelf = activeUser && row.username.toLowerCase() === activeUser;
+      Object.assign(item.style, {
+        display: "flex",
+        justifyContent: "space-between",
+        alignItems: "center",
+        padding: "8px 10px",
+        marginBottom: "6px",
+        borderRadius: "5px",
+        fontSize: "12px",
+        background: isSelf ? "rgba(56, 248, 255, 0.12)" : "#020617",
+        border: isSelf ? "1px solid #38f8ff" : "1px solid #1e293b",
+      });
+
+      const left = document.createElement("span");
+      left.textContent = `#${idx + 1}  ${row.username}`;
+      left.style.fontWeight = idx === 0 || isSelf ? "bold" : "normal";
+      left.style.color = idx === 0 ? "#fde047" : "#f8fafc";
+
+      const right = document.createElement("span");
+      right.textContent = `${row.loops} loops | ${Number(row.timeSec).toFixed(2)}s`;
+      right.style.color = "#38f8ff";
+
+      item.append(left, right);
+      listEl.appendChild(item);
+    });
+  };
+
+  const fetchLeaderboard = async () => {
+    try {
+      const base = getLeaderboardApiBase();
+      const res = await fetch(`${base}/api/leaderboard`, { cache: "no-store" });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      if (Array.isArray(data?.entries)) {
+        entries = data.entries;
+      }
+      if (typeof data?.nextSyncAt === "number" && data.nextSyncAt > Date.now()) {
+        nextSyncAt = data.nextSyncAt;
+      } else {
+        nextSyncAt = Date.now() + LEADERBOARD_SYNC_MS;
+      }
+      statusMessage = "Synced with server";
+    } catch {
+      nextSyncAt = Date.now() + LEADERBOARD_SYNC_MS;
+      statusMessage = "Server offline (will retry every 5m)";
+    }
+    renderRows();
+  };
+
+  const submitEchoScore = async (loops: number, timeSec: number) => {
+    const username = sanitizeUsername(
+      (window as unknown as { __ECHO_USERNAME__?: string }).__ECHO_USERNAME__ ||
+        localStorage.getItem(USERNAME_STORAGE_KEY) ||
+        ""
+    );
+    if (!username || validateUsername(username)) {
+      return { ok: false, error: "Username required" };
+    }
+    try {
+      const base = getLeaderboardApiBase();
+      const res = await fetch(`${base}/api/leaderboard/submit`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username, loops, timeSec }),
+      });
+      const data = await res.json();
+      if (res.ok && Array.isArray(data?.entries)) {
+        entries = data.entries;
+        nextSyncAt =
+          typeof data?.nextSyncAt === "number" && data.nextSyncAt > Date.now()
+            ? data.nextSyncAt
+            : Date.now() + LEADERBOARD_SYNC_MS;
+        statusMessage = data?.updated ? "New best run synced!" : "Run checked against best";
+        renderRows();
+        return { ok: true, updated: Boolean(data?.updated) };
+      }
+      return { ok: false, error: data?.error || "Submit failed" };
+    } catch {
+      statusMessage = "Could not reach server to submit score";
+      renderRows();
+      return { ok: false, error: "Network error" };
+    }
+  };
+
+  (window as unknown as { submitEchoScore?: typeof submitEchoScore }).submitEchoScore = submitEchoScore;
+
+  boardBtn.addEventListener("click", () => {
+    isOpen = true;
+    modal.style.display = "flex";
+    fetchLeaderboard();
+  });
+
+  closeBtn.addEventListener("click", () => {
+    isOpen = false;
+    modal.style.display = "none";
+  });
+
+  modal.addEventListener("click", (e) => {
+    if (e.target === modal) {
+      isOpen = false;
+      modal.style.display = "none";
+    }
+  });
+
+  nameBtn.addEventListener("click", () => {
+    showUsernameGate((confirmedUsername) => {
+      (window as unknown as { __ECHO_USERNAME__?: string }).__ECHO_USERNAME__ = confirmedUsername;
+      renderRows();
+    });
+  });
+
+  fetchLeaderboard();
+  setInterval(fetchLeaderboard, LEADERBOARD_SYNC_MS);
+  setInterval(() => {
+    if (isOpen) renderRows();
+  }, 1000);
+}
+
+initLeaderboardClient();

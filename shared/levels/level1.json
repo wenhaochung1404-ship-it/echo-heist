@@ -1,7 +1,7 @@
 ﻿{
   "id": 1,
   "name": "First Job",
-  "parLoops": 1,
+  "parLoops": 5,
   "tileSize": 48,
   "grid": [
     "###################",
@@ -18,3 +18,5 @@
     "Carry the gem to E to escape"
   ]
 }
+
+

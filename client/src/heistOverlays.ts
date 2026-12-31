@@ -107,7 +107,7 @@ export function buildLevelSelectorContainer(
   onSelectLevel: (idx: number) => void
 ): Phaser.GameObjects.Container {
   const panelW = Math.min(500, scene.scale.width - 24);
-  const panelH = Math.min(340, scene.scale.height - 40);
+  const panelH = Math.min(410, scene.scale.height - 24);
   const container = scene.add
     .container(scene.scale.width / 2, scene.scale.height / 2)
     .setDepth(40)
@@ -118,7 +118,7 @@ export function buildLevelSelectorContainer(
   container.add(panel);
 
   const title = scene.add
-    .text(0, -panelH / 2 + 26, "SELECT LEVEL (1-8) • L to close", {
+    .text(0, -panelH / 2 + 26, "SELECT LEVEL (1-10) • L to close", {
       fontFamily: "monospace",
       fontSize: "14px",
       color: "#38f8ff",
@@ -268,3 +268,4 @@ export function buildSummaryCardContainer(
   container.add([primaryBtn, primaryTxt]);
   return container;
 }
+

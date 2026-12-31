@@ -1,8 +1,8 @@
 ﻿{
-  "id": 7,
+  "id": 8,
   "name": "Sawtooth Alley",
   "tileSize": 48,
-  "parLoops": 4,
+  "parLoops": 10,
   "grid": [
     "###################",
     "#S.^...#...^....#E#",
@@ -18,3 +18,7 @@
     { "source": { "col": 3, "row": 3 }, "target": { "col": 11, "row": 3 } }
   ]
 }
+
+
+
+

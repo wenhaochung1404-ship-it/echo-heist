@@ -1,8 +1,8 @@
 ﻿{
-  "id": 6,
+  "id": 7,
   "name": "Spike Gauntlet",
   "tileSize": 48,
-  "parLoops": 3,
+  "parLoops": 10,
   "grid": [
     "###################",
     "#S..^..#...^....#E#",
@@ -18,3 +18,7 @@
     { "source": { "col": 8, "row": 4 }, "target": { "col": 10, "row": 3 } }
   ]
 }
+
+
+
+

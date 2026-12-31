@@ -20,6 +20,6 @@ export interface LoopRecording {
 }
 
 export function getSoloMaxLoops(levelNumber: number): number {
-  if (levelNumber === 6) return 5;
+  if (levelNumber >= 6) return 10;
   return 5;
 }

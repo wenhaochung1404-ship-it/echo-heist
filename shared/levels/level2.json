@@ -1,7 +1,7 @@
 ﻿{
   "id": 2,
   "name": "Hold the Door",
-  "parLoops": 2,
+  "parLoops": 5,
   "tileSize": 48,
   "grid": [
     "###################",
@@ -25,3 +25,5 @@
     "Walk through D (7,3), go to (14,3) -> down to Gem G (14,5), press E, then go to Exit E (16,2)"
   ]
 }
+
+
