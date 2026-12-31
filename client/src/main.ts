@@ -1346,6 +1346,20 @@ private startLoopState(nextLoopNum: number): void {
 
     if (this.loopNumber >= this.maxLoops) {
       this.levelFinished = true;
+        const submitFn = (
+          window as unknown as {
+            submitEchoScore?: (loops: number, timeSec: number) => Promise<unknown>;
+          }
+        ).submitEchoScore;
+        if (submitFn) {
+          const loopDur =
+            (this.level.data as { loopDurationSec?: number; durationSec?: number })
+              .loopDurationSec ??
+            (this.level.data as { durationSec?: number }).durationSec ??
+            30;
+          const elapsedSec = Math.max(0, Number((loopDur - this.timeLeftSec).toFixed(2)));
+          void submitFn(this.loopNumber, elapsedSec);
+        }
       sfx.playTrapHit();
       this.statusText.setText("OUT OF TIME LOOPS!").setColor("#fb7185");
       this.showSummaryCard({
@@ -1829,6 +1843,20 @@ private startLoopState(nextLoopNum: number): void {
       );
       if (distToExit <= 28) {
         this.levelFinished = true;
+        const submitFn = (
+          window as unknown as {
+            submitEchoScore?: (loops: number, timeSec: number) => Promise<unknown>;
+          }
+        ).submitEchoScore;
+        if (submitFn) {
+          const loopDur =
+            (this.level.data as { loopDurationSec?: number; durationSec?: number })
+              .loopDurationSec ??
+            (this.level.data as { durationSec?: number }).durationSec ??
+            30;
+          const elapsedSec = Math.max(0, Number((loopDur - this.timeLeftSec).toFixed(2)));
+          void submitFn(this.loopNumber, elapsedSec);
+        }
         const parTag = this.loopNumber <= this.level.data.parLoops ? "UNDER/AT PAR!" : "OVER PAR";
         const timeRemaining = `${this.timeLeftSec.toFixed(1)}s`;
         if (this.levelIndex + 1 < LEVELS.length) {
