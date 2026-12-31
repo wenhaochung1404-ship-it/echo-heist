@@ -1348,7 +1348,7 @@ private startLoopState(nextLoopNum: number): void {
       this.levelFinished = true;
         const submitFn = (
           window as unknown as {
-            submitEchoScore?: (loops: number, timeSec: number) => Promise<unknown>;
+            submitEchoScore?: (loops: number, timeSec: number, levelId?: number) => Promise<unknown>;
           }
         ).submitEchoScore;
         if (submitFn) {
@@ -1358,7 +1358,9 @@ private startLoopState(nextLoopNum: number): void {
             (this.level.data as { durationSec?: number }).durationSec ??
             30;
           const elapsedSec = Math.max(0, Number((loopDur - this.timeLeftSec).toFixed(2)));
-          void submitFn(this.loopNumber, elapsedSec);
+          selectedLevel = this.level.data.id;
+          levelSelect.value = String(selectedLevel);
+          void submitFn(this.loopNumber, elapsedSec, this.level.data.id);
         }
       sfx.playTrapHit();
       this.statusText.setText("OUT OF TIME LOOPS!").setColor("#fb7185");
@@ -1845,7 +1847,7 @@ private startLoopState(nextLoopNum: number): void {
         this.levelFinished = true;
         const submitFn = (
           window as unknown as {
-            submitEchoScore?: (loops: number, timeSec: number) => Promise<unknown>;
+            submitEchoScore?: (loops: number, timeSec: number, levelId?: number) => Promise<unknown>;
           }
         ).submitEchoScore;
         if (submitFn) {
@@ -1855,7 +1857,9 @@ private startLoopState(nextLoopNum: number): void {
             (this.level.data as { durationSec?: number }).durationSec ??
             30;
           const elapsedSec = Math.max(0, Number((loopDur - this.timeLeftSec).toFixed(2)));
-          void submitFn(this.loopNumber, elapsedSec);
+          selectedLevel = this.level.data.id;
+          levelSelect.value = String(selectedLevel);
+          void submitFn(this.loopNumber, elapsedSec, this.level.data.id);
         }
         const parTag = this.loopNumber <= this.level.data.parLoops ? "UNDER/AT PAR!" : "OVER PAR";
         const timeRemaining = `${this.timeLeftSec.toFixed(1)}s`;
@@ -1960,6 +1964,7 @@ showUsernameGate((confirmedUsername) => {
 
 interface ClientLeaderboardEntry {
   username: string;
+  levelId?: number;
   loops: number;
   timeSec: number;
   updatedAt: number;
@@ -1990,6 +1995,7 @@ function initLeaderboardClient(): void {
 
   let entries: ClientLeaderboardEntry[] = [];
   let nextSyncAt = Date.now() + LEADERBOARD_SYNC_MS;
+  let selectedLevel = 1;
   let statusMessage = "Waiting for sync...";
   let isOpen = false;
 
@@ -2064,6 +2070,16 @@ function initLeaderboardClient(): void {
 
   const titleEl = document.createElement("div");
   titleEl.textContent = "GLOBAL ECHO LEADERBOARD";
+  const levelSelect = document.createElement("select");
+  levelSelect.id = "echo-level-filter";
+  levelSelect.style.cssText = "background:#09131d;color:#7ef9ff;border:1px solid #286b7a;border-radius:4px;padding:4px 8px;font-family:inherit;font-size:12px;margin-top:8px;";
+  for (let i = 1; i <= LEVELS.length; i++) {
+    const opt = document.createElement("option");
+    opt.value = String(i);
+    opt.textContent = Level ;
+    levelSelect.appendChild(opt);
+  }
+  headerEl?.appendChild(levelSelect);
   Object.assign(titleEl.style, {
     fontSize: "15px",
     fontWeight: "bold",
@@ -2149,7 +2165,7 @@ function initLeaderboardClient(): void {
   const fetchLeaderboard = async () => {
     try {
       const base = getLeaderboardApiBase();
-      const res = await fetch(`${base}/api/leaderboard`, { cache: "no-store" });
+      const res = await fetch(${base}/api/leaderboard?levelId=, { cache: "no-store" });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
       if (Array.isArray(data?.entries)) {
@@ -2168,7 +2184,7 @@ function initLeaderboardClient(): void {
     renderRows();
   };
 
-  const submitEchoScore = async (loops: number, timeSec: number) => {
+  const submitEchoScore = async (loops: number, timeSec: number, levelId = 1) => {
     const username = sanitizeUsername(
       (window as unknown as { __ECHO_USERNAME__?: string }).__ECHO_USERNAME__ ||
         localStorage.getItem(USERNAME_STORAGE_KEY) ||
@@ -2182,7 +2198,7 @@ function initLeaderboardClient(): void {
       const res = await fetch(`${base}/api/leaderboard/submit`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username, loops, timeSec }),
+        body: JSON.stringify({ username, loops, timeSec, levelId }),
       });
       const data = await res.json();
       if (res.ok && Array.isArray(data?.entries)) {
@@ -2204,6 +2220,11 @@ function initLeaderboardClient(): void {
   };
 
   (window as unknown as { submitEchoScore?: typeof submitEchoScore }).submitEchoScore = submitEchoScore;
+
+  levelSelect.addEventListener("change", () => {
+    selectedLevel = Number(levelSelect.value) || 1;
+    fetchLeaderboard();
+  });
 
   boardBtn.addEventListener("click", () => {
     isOpen = true;

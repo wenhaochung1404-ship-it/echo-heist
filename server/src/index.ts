@@ -1,4 +1,4 @@
-﻿import http from "node:http";
+import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
@@ -13,6 +13,7 @@ const SYNC_INTERVAL_MS = 5 * 60 * 1000; // 5 minutes
 
 interface LeaderboardEntry {
   username: string;
+  levelId: number;
   loops: number;
   timeSec: number;
   updatedAt: number;
@@ -95,7 +96,15 @@ const httpServer = http.createServer(async (req, res) => {
     return;
   }
 
-  if (url === "/api/leaderboard" && req.method === "GET") {
+  if (url.startsWith("/api/leaderboard") && req.method === "GET") {
+      const parsedUrl = new URL(url, "http://localhost");
+      const filterLevel = parsedUrl.searchParams.get("levelId");
+      if (filterLevel) {
+        const targetLvl = Math.max(1, Math.round(Number(filterLevel) || 1));
+        const filtered = entries.filter((e) => (e.levelId ?? 1) === targetLvl);
+        sendJson(res, 200, { entries: filtered, lastSyncedAt, nextSyncAt, intervalMs: LEADERBOARD_SYNC_MS });
+        return;
+      }
     sendJson(res, 200, {
       entries: entries.slice(0, 50),
       lastSyncedAt,
@@ -109,6 +118,7 @@ const httpServer = http.createServer(async (req, res) => {
     try {
       const body = await readJsonBody(req);
       const username = String(body?.username ?? "").trim().slice(0, 16);
+      const levelId = Math.max(1, Math.round(Number(body?.levelId) || 1));
       const loops = Number(body?.loops);
       const timeSec = Number(body?.timeSec);
 
@@ -126,19 +136,19 @@ const httpServer = http.createServer(async (req, res) => {
       const now = Date.now();
 
       const existingIdx = entries.findIndex(
-        (e) => e.username.toLowerCase() === username.toLowerCase()
+        (e) => e.username.toLowerCase() === username.toLowerCase() && (e.levelId ?? 1) === levelId
       );
 
       let updated = false;
       if (existingIdx === -1) {
-        entries.push({ username, loops: cleanLoops, timeSec: cleanTime, updatedAt: now });
+        entries.push({ username, levelId, loops: cleanLoops, timeSec: cleanTime, updatedAt: now });
         updated = true;
       } else {
         const cur = entries[existingIdx];
         const isBetter =
           cleanLoops < cur.loops || (cleanLoops === cur.loops && cleanTime < cur.timeSec);
         if (isBetter) {
-          entries[existingIdx] = { username, loops: cleanLoops, timeSec: cleanTime, updatedAt: now };
+          entries[existingIdx] = { username, levelId, loops: cleanLoops, timeSec: cleanTime, updatedAt: now };
           updated = true;
         }
       }
