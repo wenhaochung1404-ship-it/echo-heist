@@ -2181,6 +2181,8 @@ function initLeaderboardClient(): void {
   };
 
   const submitEchoScore = async (loops: number, timeSec: number, levelId = 1) => {
+    selectedLevel = levelId;
+    levelSelect.value = String(levelId);
     const username = sanitizeUsername(
       (window as unknown as { __ECHO_USERNAME__?: string }).__ECHO_USERNAME__ ||
         localStorage.getItem(USERNAME_STORAGE_KEY) ||
