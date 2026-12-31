@@ -2079,7 +2079,7 @@ function initLeaderboardClient(): void {
     opt.textContent = `Level ${i}`;
     levelSelect.appendChild(opt);
   }
-  headerEl?.appendChild(levelSelect);
+  titleEl.parentElement?.appendChild(levelSelect);
   Object.assign(titleEl.style, {
     fontSize: "15px",
     fontWeight: "bold",
