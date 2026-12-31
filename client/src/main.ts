@@ -1358,8 +1358,6 @@ private startLoopState(nextLoopNum: number): void {
             (this.level.data as { durationSec?: number }).durationSec ??
             30;
           const elapsedSec = Math.max(0, Number((loopDur - this.timeLeftSec).toFixed(2)));
-          selectedLevel = this.level.data.id;
-          levelSelect.value = String(selectedLevel);
           void submitFn(this.loopNumber, elapsedSec, this.level.data.id);
         }
       sfx.playTrapHit();
@@ -1857,8 +1855,6 @@ private startLoopState(nextLoopNum: number): void {
             (this.level.data as { durationSec?: number }).durationSec ??
             30;
           const elapsedSec = Math.max(0, Number((loopDur - this.timeLeftSec).toFixed(2)));
-          selectedLevel = this.level.data.id;
-          levelSelect.value = String(selectedLevel);
           void submitFn(this.loopNumber, elapsedSec, this.level.data.id);
         }
         const parTag = this.loopNumber <= this.level.data.parLoops ? "UNDER/AT PAR!" : "OVER PAR";
