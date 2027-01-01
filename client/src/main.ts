@@ -1241,21 +1241,15 @@ class HeistScene extends Phaser.Scene {
 
     const pad = 2;
     const tileW = 14;
-    const tileH = Math.max(6, barH - pad * 2);
-    const travelW = Math.max(0, barW - pad * 2 - tileW);
-    const tileX = Math.round(barX + pad + travelW * ratio);
-    const tileY = barY + pad;
-
-    if (this.progressBarGfx) {
-      this.progressBarGfx.clear();
-      this.progressBarGfx.fillStyle(0x0f172a, 0.95);
-      this.progressBarGfx.fillRect(barX, barY, barW, barH);
-      this.progressBarGfx.lineStyle(2, 0x94a3b8, 0.95);
-      this.progressBarGfx.strokeRect(barX, barY, barW, barH);
-
-      // White tile moving from left (0) to right (30)
-      this.progressBarGfx.fillStyle(0xffffff, 1);
-      this.progressBarGfx.fillRect(tileX, tileY, tileW, tileH);
+    const innerW = Math.max(0, barW - pad * 2);
+      const fillH = Math.max(6, barH - pad * 2);
+      const fillW = Math.round(innerW * Math.max(0, Math.min(1, ratio)));
+      const fillX = barX + pad;
+      const fillY = barY + pad;
+      if (fillW > 0) {
+        this.progressBarGfx.fillStyle(0xffffff, 1);
+        this.progressBarGfx.fillRect(fillX, fillY, fillW, fillH);
+      }
     }
 
     this.progressZeroText?.setPosition(barX - 8, barY + barH / 2);
