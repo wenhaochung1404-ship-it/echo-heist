@@ -126,14 +126,7 @@ const httpServer = http.createServer(async (req, res) => {
       }
       sendJson(res, 200, { entries: sortEntries(entries).slice(0, 50), lastSyncedAt: syncNow, nextSyncAt: syncNext, intervalMs: LEADERBOARD_SYNC_MS });
       return;
-    }sendJson(res, 200, {
-      entries: entries.slice(0, 50),
-      lastSyncedAt,
-      nextSyncAt: lastSyncedAt + SYNC_INTERVAL_MS,
-      intervalMs: SYNC_INTERVAL_MS,
-    });
-    return;
-  }
+    }
 
   if (url === "/api/leaderboard/submit" && req.method === "POST") {
     try {
