@@ -39,8 +39,8 @@ function saveEntries(list: LeaderboardEntry[]): void {
 
 function sortEntries(list: LeaderboardEntry[]): LeaderboardEntry[] {
   return [...list].sort((a, b) => {
-    if (a.loops !== b.loops) return a.loops - b.loops;
     if (a.timeSec !== b.timeSec) return a.timeSec - b.timeSec;
+    if (a.loops !== b.loops) return a.loops - b.loops;
     return a.updatedAt - b.updatedAt;
   });
 }
@@ -82,7 +82,8 @@ function readJsonBody(req: http.IncomingMessage): Promise<any> {
 }
 
 const httpServer = http.createServer(async (req, res) => {
-  const url = (req.url || "/").split("?")[0];
+  const rawUrl = req.url || "/";
+  const url = rawUrl.split("?")[0];
 
   if (req.method === "OPTIONS") {
     setCors(res);
@@ -96,22 +97,24 @@ const httpServer = http.createServer(async (req, res) => {
     return;
   }
 
-  if (url.startsWith("/api/leaderboard/reset") && req.method === "POST") {
-      const parsedReset = new URL(url, "http://localhost");
+  if (url === "/api/leaderboard/reset" && req.method === "POST") {
+      const parsedReset = new URL(rawUrl, "http://localhost");
       const lvlResetParam = parsedReset.searchParams.get("levelId");
       if (lvlResetParam !== null && lvlResetParam !== "") {
         const targetLvl = Math.max(1, Math.round(Number(lvlResetParam) || 1));
-        entries = entries.filter((e) => (e.levelId ?? 1) !== targetLvl);
+        entries = sortEntries(entries.filter((e) => (e.levelId ?? 1) !== targetLvl));
+        saveEntries(entries);
         sendJson(res, 200, { ok: true, clearedLevelId: targetLvl, remaining: entries.length });
       } else {
         entries = [];
+        saveEntries(entries);
         sendJson(res, 200, { ok: true, clearedAll: true, remaining: 0 });
       }
       return;
     }
 
     if (url.startsWith("/api/leaderboard") && req.method === "GET") {
-      const parsed = new URL(url, "http://localhost");
+      const parsed = new URL(rawUrl, "http://localhost");
       const lvlParam = parsed.searchParams.get("levelId");
       if (lvlParam !== null && lvlParam !== "") {
         const targetLevel = Math.max(1, Math.round(Number(lvlParam) || 1));
