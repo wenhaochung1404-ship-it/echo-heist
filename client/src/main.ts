@@ -1202,6 +1202,7 @@ class HeistScene extends Phaser.Scene {
     const centerCol = Math.floor(px / tileSize);
     const centerRow = Math.floor(py / tileSize);
 
+    this.discoveredTileKeys.clear();
     for (let r = centerRow - 1; r <= centerRow + 1; r++) {
       for (let c = centerCol - 1; c <= centerCol + 1; c++) {
         if (r >= 0 && r < this.level.rows && c >= 0 && c < this.level.cols) {
