@@ -2114,7 +2114,7 @@ function initLeaderboardClient(): void {
   document.body.appendChild(modal);
 
   const renderRows = () => {
-    titleEl.textContent = LEVEL  LEADERBOARD;
+    titleEl.textContent = `LEVEL ${selectedLevel} LEADERBOARD`;
     syncMetaEl.textContent = `${statusMessage} | Auto-sync every 5m (next in ${formatSyncCountdown(nextSyncAt)})`;
     listEl.innerHTML = "";
 
