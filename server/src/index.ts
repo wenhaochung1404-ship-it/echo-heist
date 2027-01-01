@@ -96,16 +96,7 @@ const httpServer = http.createServer(async (req, res) => {
     return;
   }
 
-  if (url.startsWith("/api/leaderboard") && req.method === "GET") {
-      const parsedUrl = new URL(url, "http://localhost");
-      const filterLevel = parsedUrl.searchParams.get("levelId");
-      if (filterLevel) {
-        const targetLvl = Math.max(1, Math.round(Number(filterLevel) || 1));
-        const filtered = entries.filter((e) => (e.levelId ?? 1) === targetLvl);
-        sendJson(res, 200, { entries: filtered, lastSyncedAt, nextSyncAt, intervalMs: LEADERBOARD_SYNC_MS });
-        return;
-      }
-    sendJson(res, 200, {
+  if (url === "/api/leaderboard" && req.method === "GET") {sendJson(res, 200, {
       entries: entries.slice(0, 50),
       lastSyncedAt,
       nextSyncAt: lastSyncedAt + SYNC_INTERVAL_MS,

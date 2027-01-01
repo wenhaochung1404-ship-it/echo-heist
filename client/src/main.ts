@@ -2065,7 +2065,7 @@ function initLeaderboardClient(): void {
   });
 
   const titleEl = document.createElement("div");
-  titleEl.textContent = `LEVEL ${selectedLevel} LEADERBOARD`;
+  titleEl.textContent = "GLOBAL ECHO LEADERBOARD";
   const levelSelect = document.createElement("select");
   levelSelect.id = "echo-level-filter";
   levelSelect.style.cssText = "background:#09131d;color:#7ef9ff;border:1px solid #286b7a;border-radius:4px;padding:4px 8px;font-family:inherit;font-size:12px;margin-top:8px;";
@@ -2114,7 +2114,7 @@ function initLeaderboardClient(): void {
   document.body.appendChild(modal);
 
   const renderRows = () => {
-    titleEl.textContent = `LEVEL ${selectedLevel} LEADERBOARD`;
+    titleEl.textContent = "GLOBAL ECHO LEADERBOARD";
     syncMetaEl.textContent = `${statusMessage} | Auto-sync every 5m (next in ${formatSyncCountdown(nextSyncAt)})`;
     listEl.innerHTML = "";
 
@@ -2162,22 +2162,10 @@ function initLeaderboardClient(): void {
     });
   };
 
-    const syncActiveLevel = (fallbackLevel?: number) => {
-    const winLvl = (window as unknown as { __ECHO_ACTIVE_LEVEL__?: number }).__ECHO_ACTIVE_LEVEL__;
-    const nextLvl = Math.max(1, Math.round(Number(fallbackLevel ?? winLvl ?? selectedLevel) || 1));
-    selectedLevel = nextLvl;
-    const selectEl = document.getElementById("echo-level-filter") as HTMLSelectElement | null;
-    if (selectEl) {
-      selectEl.value = String(nextLvl);
-    }
-    return nextLvl;
-  };
-
   const fetchLeaderboard = async () => {
-    syncActiveLevel();
     try {
       const base = getLeaderboardApiBase();
-      const res = await fetch(`${base}/api/leaderboard?levelId=${selectedLevel}`, { cache: "no-store" });
+      const res = await fetch(`${base}/api/leaderboard`, { cache: "no-store" });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
       if (Array.isArray(data?.entries)) {
@@ -2197,7 +2185,6 @@ function initLeaderboardClient(): void {
   };
 
   const submitEchoScore = async (loops: number, timeSec: number, levelId = 1) => {
-    syncActiveLevel(levelId);
     selectedLevel = levelId;
     levelSelect.value = String(levelId);
     const username = sanitizeUsername(
@@ -2242,7 +2229,6 @@ function initLeaderboardClient(): void {
   });
 
   boardBtn.addEventListener("click", () => {
-    syncActiveLevel();
     isOpen = true;
     modal.style.display = "flex";
     fetchLeaderboard();
