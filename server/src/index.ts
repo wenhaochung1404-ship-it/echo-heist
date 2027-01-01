@@ -96,7 +96,21 @@ const httpServer = http.createServer(async (req, res) => {
     return;
   }
 
-  if (url.startsWith("/api/leaderboard") && req.method === "GET") {
+  if (url.startsWith("/api/leaderboard/reset") && req.method === "POST") {
+      const parsedReset = new URL(url, "http://localhost");
+      const lvlResetParam = parsedReset.searchParams.get("levelId");
+      if (lvlResetParam !== null && lvlResetParam !== "") {
+        const targetLvl = Math.max(1, Math.round(Number(lvlResetParam) || 1));
+        entries = entries.filter((e) => (e.levelId ?? 1) !== targetLvl);
+        sendJson(res, 200, { ok: true, clearedLevelId: targetLvl, remaining: entries.length });
+      } else {
+        entries = [];
+        sendJson(res, 200, { ok: true, clearedAll: true, remaining: 0 });
+      }
+      return;
+    }
+
+    if (url.startsWith("/api/leaderboard") && req.method === "GET") {
       const parsed = new URL(url, "http://localhost");
       const lvlParam = parsed.searchParams.get("levelId");
       if (lvlParam !== null && lvlParam !== "") {

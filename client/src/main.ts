@@ -1986,6 +1986,10 @@ function formatSyncCountdown(nextSyncAt: number): string {
 }
 
 function initLeaderboardClient(): void {
+  const getActiveLevel = (): number => {
+    const raw = Number((window as unknown as { __ECHO_ACTIVE_LEVEL__?: number }).__ECHO_ACTIVE_LEVEL__);
+    return Number.isFinite(raw) && raw >= 1 ? Math.round(raw) : 1;
+  };
   let activeLeaderboardLevel = Math.max(1, Math.round(Number((window as unknown as { __ECHO_CURRENT_LEVEL__?: number }).__ECHO_CURRENT_LEVEL__) || 1));
   const getCurrentGameLevel = () => {
     const winLvl = Number((window as unknown as { __ECHO_CURRENT_LEVEL__?: number }).__ECHO_CURRENT_LEVEL__);
@@ -2070,7 +2074,7 @@ function initLeaderboardClient(): void {
   });
 
   const titleEl = document.createElement("div");
-  titleEl.textContent = `LEVEL ${activeLeaderboardLevel} LEADERBOARD`;
+  titleEl.textContent = `LEVEL ${getActiveLevel()} LEADERBOARD`;
   const levelSelect = document.createElement("select");
   levelSelect.id = "echo-level-filter";
   levelSelect.style.cssText = "background:#09131d;color:#7ef9ff;border:1px solid #286b7a;border-radius:4px;padding:4px 8px;font-family:inherit;font-size:12px;margin-top:8px;";
@@ -2119,7 +2123,7 @@ function initLeaderboardClient(): void {
   document.body.appendChild(modal);
 
   const renderRows = () => {
-    titleEl.textContent = `LEVEL ${activeLeaderboardLevel} LEADERBOARD`;
+    titleEl.textContent = `LEVEL ${getActiveLevel()} LEADERBOARD`;
     syncMetaEl.textContent = `${statusMessage} | Auto-sync every 5m (next in ${formatSyncCountdown(nextSyncAt)})`;
     listEl.innerHTML = "";
 
@@ -2170,7 +2174,7 @@ function initLeaderboardClient(): void {
   const fetchLeaderboard = async () => {
     try {
       const base = getLeaderboardApiBase();
-      const res = await fetch(`${base}/api/leaderboard?levelId=${activeLeaderboardLevel}`, { cache: "no-store" });
+      const res = await fetch(`${base}/api/leaderboard?levelId=${getActiveLevel()}`, { cache: "no-store" });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
       if (Array.isArray(data?.entries)) {
