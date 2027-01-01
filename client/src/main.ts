@@ -485,7 +485,7 @@ class HeistScene extends Phaser.Scene {
     this.summaryVisible = true;
     this.summaryGroup = buildSummaryCardContainer(
       this,
-      ((window as unknown as { __ECHO_ACTIVE_LEVEL__?: number }).__ECHO_ACTIVE_LEVEL__ = this.level.data.id),
+      ((window as unknown as { __ECHO_ACTIVE_LEVEL__?: number }).__ECHO_ACTIVE_LEVEL__ = ((window as unknown as { __ECHO_CURRENT_LEVEL__?: number }).__ECHO_CURRENT_LEVEL__ = this.level.data.id)),
       this.level.data.name,
       data
     );
@@ -955,7 +955,7 @@ class HeistScene extends Phaser.Scene {
     this.worldContainer = this.add.container(0, 0);
 
     this.level = parseLevel(LEVELS[this.levelIndex]);
-    this.maxLoops = getSoloMaxLoops(((window as unknown as { __ECHO_ACTIVE_LEVEL__?: number }).__ECHO_ACTIVE_LEVEL__ = this.level.data.id));
+    this.maxLoops = getSoloMaxLoops(((window as unknown as { __ECHO_ACTIVE_LEVEL__?: number }).__ECHO_ACTIVE_LEVEL__ = ((window as unknown as { __ECHO_CURRENT_LEVEL__?: number }).__ECHO_CURRENT_LEVEL__ = this.level.data.id)));
     const { tileSize, name } = this.level.data;
     const mapWidth = this.level.cols * tileSize;
     const mapHeight = this.level.rows * tileSize;
@@ -1000,7 +1000,7 @@ class HeistScene extends Phaser.Scene {
     this.minesGfx = this.add.graphics();
     this.hazardsGfx = this.add.graphics();
             this.minesGfx?.clear();
-    if (((window as unknown as { __ECHO_ACTIVE_LEVEL__?: number }).__ECHO_ACTIVE_LEVEL__ = this.level.data.id) >= 6) {
+    if (((window as unknown as { __ECHO_ACTIVE_LEVEL__?: number }).__ECHO_ACTIVE_LEVEL__ = ((window as unknown as { __ECHO_CURRENT_LEVEL__?: number }).__ECHO_CURRENT_LEVEL__ = this.level.data.id)) >= 6) {
       const fixedMinesByLevel: Record<number, GridPoint[]> = {
         6: [
           { col: 3, row: 2 },
@@ -1062,7 +1062,7 @@ class HeistScene extends Phaser.Scene {
         ],
       };
 
-      const rawMines = fixedMinesByLevel[((window as unknown as { __ECHO_ACTIVE_LEVEL__?: number }).__ECHO_ACTIVE_LEVEL__ = this.level.data.id)] ?? [];
+      const rawMines = fixedMinesByLevel[((window as unknown as { __ECHO_ACTIVE_LEVEL__?: number }).__ECHO_ACTIVE_LEVEL__ = ((window as unknown as { __ECHO_CURRENT_LEVEL__?: number }).__ECHO_CURRENT_LEVEL__ = this.level.data.id))] ?? [];
       const forbiddenKeys = new Set<string>([
         pointKey(this.level.spawn),
         pointKey(this.level.exitPos),
@@ -1189,7 +1189,7 @@ class HeistScene extends Phaser.Scene {
       .setVisible(false);
 
     this.startLoopState(1);
-    this.statusText.setText(`Level ${((window as unknown as { __ECHO_ACTIVE_LEVEL__?: number }).__ECHO_ACTIVE_LEVEL__ = this.level.data.id)}: ${name}`);
+    this.statusText.setText(`Level ${((window as unknown as { __ECHO_ACTIVE_LEVEL__?: number }).__ECHO_ACTIVE_LEVEL__ = ((window as unknown as { __ECHO_CURRENT_LEVEL__?: number }).__ECHO_CURRENT_LEVEL__ = this.level.data.id))}: ${name}`);
     this.applyResponsiveLayout(this.scale.width, this.scale.height);
     if (broadcastReset) {
       this.syncClient?.sendLevelReset(this.levelIndex);
@@ -1327,7 +1327,7 @@ private startLoopState(nextLoopNum: number): void {
     this.loopText.setText(`Loop ${this.loopNumber}/${this.maxLoops}`);
     this.updateLoopProgressBar();
     this.statusText
-      .setText(`Lvl ${((window as unknown as { __ECHO_ACTIVE_LEVEL__?: number }).__ECHO_ACTIVE_LEVEL__ = this.level.data.id)} (${this.level.data.name})`)
+      .setText(`Lvl ${((window as unknown as { __ECHO_ACTIVE_LEVEL__?: number }).__ECHO_ACTIVE_LEVEL__ = ((window as unknown as { __ECHO_CURRENT_LEVEL__?: number }).__ECHO_CURRENT_LEVEL__ = this.level.data.id))} (${this.level.data.name})`)
       .setColor("#fde047");
   }
 
@@ -1358,7 +1358,7 @@ private startLoopState(nextLoopNum: number): void {
             (this.level.data as { durationSec?: number }).durationSec ??
             30;
           const elapsedSec = Math.max(0, Number((loopDur - this.timeLeftSec).toFixed(2)));
-          void submitFn(this.loopNumber, elapsedSec, ((window as unknown as { __ECHO_ACTIVE_LEVEL__?: number }).__ECHO_ACTIVE_LEVEL__ = this.level.data.id));
+          void submitFn(this.loopNumber, elapsedSec, ((window as unknown as { __ECHO_ACTIVE_LEVEL__?: number }).__ECHO_ACTIVE_LEVEL__ = ((window as unknown as { __ECHO_CURRENT_LEVEL__?: number }).__ECHO_CURRENT_LEVEL__ = this.level.data.id)));
         }
       sfx.playTrapHit();
       this.statusText.setText("OUT OF TIME LOOPS!").setColor("#fb7185");
@@ -1665,7 +1665,7 @@ private startLoopState(nextLoopNum: number): void {
     const doorStatus = this.openDoorKeys.size > 0 ? "Door OPEN" : "Door CLOSED";
     if (!this.hasGem && !this.levelFinished) {
       this.statusText.setText(
-        `Lvl ${((window as unknown as { __ECHO_ACTIVE_LEVEL__?: number }).__ECHO_ACTIVE_LEVEL__ = this.level.data.id)} (${col},${row}) | ${doorStatus}`
+        `Lvl ${((window as unknown as { __ECHO_ACTIVE_LEVEL__?: number }).__ECHO_ACTIVE_LEVEL__ = ((window as unknown as { __ECHO_CURRENT_LEVEL__?: number }).__ECHO_CURRENT_LEVEL__ = this.level.data.id))} (${col},${row}) | ${doorStatus}`
       );
     }
 
@@ -1855,14 +1855,14 @@ private startLoopState(nextLoopNum: number): void {
             (this.level.data as { durationSec?: number }).durationSec ??
             30;
           const elapsedSec = Math.max(0, Number((loopDur - this.timeLeftSec).toFixed(2)));
-          void submitFn(this.loopNumber, elapsedSec, ((window as unknown as { __ECHO_ACTIVE_LEVEL__?: number }).__ECHO_ACTIVE_LEVEL__ = this.level.data.id));
+          void submitFn(this.loopNumber, elapsedSec, ((window as unknown as { __ECHO_ACTIVE_LEVEL__?: number }).__ECHO_ACTIVE_LEVEL__ = ((window as unknown as { __ECHO_CURRENT_LEVEL__?: number }).__ECHO_CURRENT_LEVEL__ = this.level.data.id)));
         }
         const parTag = this.loopNumber <= this.level.data.parLoops ? "UNDER/AT PAR!" : "OVER PAR";
         const timeRemaining = `${this.timeLeftSec.toFixed(1)}s`;
         if (this.levelIndex + 1 < LEVELS.length) {
           sfx.playLevelWin(false);
           this.statusText
-            .setText(`LVL ${((window as unknown as { __ECHO_ACTIVE_LEVEL__?: number }).__ECHO_ACTIVE_LEVEL__ = this.level.data.id)} DONE in ${this.loopNumber} loop(s) [${parTag}]`)
+            .setText(`LVL ${((window as unknown as { __ECHO_ACTIVE_LEVEL__?: number }).__ECHO_ACTIVE_LEVEL__ = ((window as unknown as { __ECHO_CURRENT_LEVEL__?: number }).__ECHO_CURRENT_LEVEL__ = this.level.data.id))} DONE in ${this.loopNumber} loop(s) [${parTag}]`)
             .setColor("#38f8ff");
           this.showSummaryCard({
             mode: "win",
@@ -1986,6 +1986,11 @@ function formatSyncCountdown(nextSyncAt: number): string {
 }
 
 function initLeaderboardClient(): void {
+  let activeLeaderboardLevel = Math.max(1, Math.round(Number((window as unknown as { __ECHO_CURRENT_LEVEL__?: number }).__ECHO_CURRENT_LEVEL__) || 1));
+  const getCurrentGameLevel = () => {
+    const winLvl = Number((window as unknown as { __ECHO_CURRENT_LEVEL__?: number }).__ECHO_CURRENT_LEVEL__);
+    return Number.isFinite(winLvl) && winLvl >= 1 ? Math.round(winLvl) : activeLeaderboardLevel;
+  };
   (window as unknown as { __ECHO_SERVER_URL__?: string }).__ECHO_SERVER_URL__ = (window as unknown as { __ECHO_SERVER_URL__?: string }).__ECHO_SERVER_URL__ || "https://echo-heist.onrender.com";
   if (document.getElementById("echo-leaderboard-hud")) return;
 
@@ -2065,7 +2070,7 @@ function initLeaderboardClient(): void {
   });
 
   const titleEl = document.createElement("div");
-  titleEl.textContent = "GLOBAL ECHO LEADERBOARD";
+  titleEl.textContent = `LEVEL ${activeLeaderboardLevel} LEADERBOARD`;
   const levelSelect = document.createElement("select");
   levelSelect.id = "echo-level-filter";
   levelSelect.style.cssText = "background:#09131d;color:#7ef9ff;border:1px solid #286b7a;border-radius:4px;padding:4px 8px;font-family:inherit;font-size:12px;margin-top:8px;";
@@ -2114,7 +2119,7 @@ function initLeaderboardClient(): void {
   document.body.appendChild(modal);
 
   const renderRows = () => {
-    titleEl.textContent = "GLOBAL ECHO LEADERBOARD";
+    titleEl.textContent = `LEVEL ${activeLeaderboardLevel} LEADERBOARD`;
     syncMetaEl.textContent = `${statusMessage} | Auto-sync every 5m (next in ${formatSyncCountdown(nextSyncAt)})`;
     listEl.innerHTML = "";
 
@@ -2165,7 +2170,7 @@ function initLeaderboardClient(): void {
   const fetchLeaderboard = async () => {
     try {
       const base = getLeaderboardApiBase();
-      const res = await fetch(`${base}/api/leaderboard`, { cache: "no-store" });
+      const res = await fetch(`${base}/api/leaderboard?levelId=${activeLeaderboardLevel}`, { cache: "no-store" });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
       if (Array.isArray(data?.entries)) {
@@ -2229,6 +2234,7 @@ function initLeaderboardClient(): void {
   });
 
   boardBtn.addEventListener("click", () => {
+    activeLeaderboardLevel = getCurrentGameLevel();
     isOpen = true;
     modal.style.display = "flex";
     fetchLeaderboard();

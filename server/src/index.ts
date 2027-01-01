@@ -96,7 +96,15 @@ const httpServer = http.createServer(async (req, res) => {
     return;
   }
 
-  if (url === "/api/leaderboard" && req.method === "GET") {sendJson(res, 200, {
+  if (url.startsWith("/api/leaderboard") && req.method === "GET") {
+      const parsed = new URL(url, "http://localhost");
+      const lvlParam = parsed.searchParams.get("levelId");
+      if (lvlParam !== null && lvlParam !== "") {
+        const targetLevel = Math.max(1, Math.round(Number(lvlParam) || 1));
+        const perLevelEntries = entries.filter((e) => (e.levelId ?? 1) === targetLevel);
+        sendJson(res, 200, { entries: perLevelEntries, lastSyncedAt, nextSyncAt, intervalMs: LEADERBOARD_SYNC_MS });
+        return;
+      }sendJson(res, 200, {
       entries: entries.slice(0, 50),
       lastSyncedAt,
       nextSyncAt: lastSyncedAt + SYNC_INTERVAL_MS,
@@ -127,7 +135,7 @@ const httpServer = http.createServer(async (req, res) => {
       const now = Date.now();
 
       const existingIdx = entries.findIndex(
-        (e) => e.username.toLowerCase() === username.toLowerCase() && (e.levelId ?? 1) === levelId
+        (e) => e.username.toLowerCase() === username.toLowerCase() && (e.levelId ?? 1) === levelId && (e.levelId ?? 1) === levelId
       );
 
       let updated = false;
