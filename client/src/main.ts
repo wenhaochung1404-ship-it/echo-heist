@@ -1226,7 +1226,7 @@ class HeistScene extends Phaser.Scene {
       }
     }
   }
-    private updateLoopProgressBar(): void {
+  private updateLoopProgressBar(): void {
     const viewW = this.scale.width;
     const barW = this.progressBarWidth;
     const barH = 18;
@@ -1240,12 +1240,18 @@ class HeistScene extends Phaser.Scene {
     const ratio = LOOP_DURATION_SEC > 0 ? elapsed / LOOP_DURATION_SEC : 0;
 
     const pad = 2;
-    const tileW = 14;
     const innerW = Math.max(0, barW - pad * 2);
-      const fillH = Math.max(6, barH - pad * 2);
-      const fillW = Math.round(innerW * Math.max(0, Math.min(1, ratio)));
-      const fillX = barX + pad;
-      const fillY = barY + pad;
+    const fillH = Math.max(6, barH - pad * 2);
+    const fillW = Math.round(innerW * Math.max(0, Math.min(1, ratio)));
+    const fillX = barX + pad;
+    const fillY = barY + pad;
+
+    if (this.progressBarGfx) {
+      this.progressBarGfx.clear();
+      this.progressBarGfx.fillStyle(0x0f172a, 0.95);
+      this.progressBarGfx.fillRect(barX, barY, barW, barH);
+      this.progressBarGfx.lineStyle(2, 0x94a3b8, 0.95);
+      this.progressBarGfx.strokeRect(barX, barY, barW, barH);
       if (fillW > 0) {
         this.progressBarGfx.fillStyle(0xffffff, 1);
         this.progressBarGfx.fillRect(fillX, fillY, fillW, fillH);
