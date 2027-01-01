@@ -121,7 +121,7 @@ const httpServer = http.createServer(async (req, res) => {
       const syncNext = syncNow + LEADERBOARD_SYNC_MS;
       if (lvlParam !== null && lvlParam !== "") {
         const targetLevel = Math.max(1, Math.round(Number(lvlParam) || 1));
-        const perLevelEntries = sortEntries(entries.filter((e) => (e.levelId ?? 1) === targetLevel));
+        const perLevelEntries = sortEntries(entries.filter((e) => (e.levelId ?? 1) === targetLevel)).slice(0, 10);
         sendJson(res, 200, { entries: perLevelEntries, lastSyncedAt: syncNow, nextSyncAt: syncNext, intervalMs: LEADERBOARD_SYNC_MS });
         return;
       }
