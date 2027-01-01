@@ -2065,7 +2065,7 @@ function initLeaderboardClient(): void {
   });
 
   const titleEl = document.createElement("div");
-  titleEl.textContent = "GLOBAL ECHO LEADERBOARD";
+  titleEl.textContent = `LEVEL ${selectedLevel} LEADERBOARD`;
   const levelSelect = document.createElement("select");
   levelSelect.id = "echo-level-filter";
   levelSelect.style.cssText = "background:#09131d;color:#7ef9ff;border:1px solid #286b7a;border-radius:4px;padding:4px 8px;font-family:inherit;font-size:12px;margin-top:8px;";
@@ -2076,6 +2076,9 @@ function initLeaderboardClient(): void {
     levelSelect.appendChild(opt);
   }
   titleEl.parentElement?.appendChild(levelSelect);
+  levelSelect.style.display = "inline-block";
+  levelSelect.style.marginLeft = "12px";
+  levelSelect.style.cursor = "pointer";
   Object.assign(titleEl.style, {
     fontSize: "15px",
     fontWeight: "bold",
