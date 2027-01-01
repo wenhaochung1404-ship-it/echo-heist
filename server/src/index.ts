@@ -46,6 +46,7 @@ function sortEntries(list: LeaderboardEntry[]): LeaderboardEntry[] {
 }
 
 let entries: LeaderboardEntry[] = sortEntries(loadEntries());
+const LEADERBOARD_SYNC_MS = 5 * 60 * 1000;
 let lastSyncedAt = Date.now();
 
 function setCors(res: http.ServerResponse): void {
