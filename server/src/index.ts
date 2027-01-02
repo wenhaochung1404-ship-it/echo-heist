@@ -14,16 +14,66 @@ const SYNC_INTERVAL_MS = 5 * 60 * 1000; // 5 minutes
 interface LeaderboardEntry {
   username: string;
   levelId: number;
+  bestScore: number;
+  bestTime: number;
+  resetsForBestRun: number;
   loops: number;
   timeSec: number;
   updatedAt: number;
+}
+
+function computeRunScore(loops: number, timeSec: number, hasGem = true): number {
+  const safeLoops = Math.max(1, Math.round(loops));
+  const safeTime = Math.max(0, Number(timeSec) || 0);
+  const gemBonus = hasGem ? 500 : 0;
+  const loopBonus = Math.max(0, (10 - safeLoops) * 100);
+  const timeBonus = Math.max(0, Math.round((120 - Math.min(120, safeTime)) * 10));
+  return 1000 + gemBonus + loopBonus + timeBonus;
+}
+
+function normalizeEntry(raw: any): LeaderboardEntry {
+  const loops = Math.max(1, Math.round(Number(raw?.loops) || 1));
+  const timeSec = Math.max(0, Math.round((Number(raw?.timeSec ?? raw?.bestTime) || 0) * 100) / 100);
+  const bestTime = Math.max(0, Math.round((Number(raw?.bestTime ?? timeSec) || 0) * 100) / 100);
+  const resetsForBestRun = Math.max(
+    0,
+    Math.round(Number(raw?.resetsForBestRun ?? raw?.resets ?? 0) || 0)
+  );
+  const bestScore =
+    typeof raw?.bestScore === "number" && Number.isFinite(raw.bestScore)
+      ? Math.round(raw.bestScore)
+      : computeRunScore(loops, bestTime, true);
+
+  return {
+    username: String(raw?.username ?? "").trim().slice(0, 16),
+    levelId: Math.max(1, Math.round(Number(raw?.levelId) || 1)),
+    bestScore,
+    bestTime,
+    resetsForBestRun,
+    loops,
+    timeSec: bestTime,
+    updatedAt: Number(raw?.updatedAt) || Date.now(),
+  };
+}
+
+function isBetterEntry(candidate: LeaderboardEntry, current: LeaderboardEntry): boolean {
+  if (candidate.bestScore !== current.bestScore) {
+    return candidate.bestScore > current.bestScore;
+  }
+  if (candidate.bestTime !== current.bestTime) {
+    return candidate.bestTime < current.bestTime;
+  }
+  if (candidate.resetsForBestRun !== current.resetsForBestRun) {
+    return candidate.resetsForBestRun < current.resetsForBestRun;
+  }
+  return candidate.updatedAt < current.updatedAt;
 }
 
 function loadEntries(): LeaderboardEntry[] {
   try {
     if (!fs.existsSync(DATA_FILE)) return [];
     const parsed = JSON.parse(fs.readFileSync(DATA_FILE, "utf8"));
-    return Array.isArray(parsed) ? parsed : [];
+    return Array.isArray(parsed) ? parsed.map(normalizeEntry) : [];
   } catch {
     return [];
   }
@@ -38,9 +88,12 @@ function saveEntries(list: LeaderboardEntry[]): void {
 }
 
 function sortEntries(list: LeaderboardEntry[]): LeaderboardEntry[] {
-  return [...list].sort((a, b) => {
-    if (a.timeSec !== b.timeSec) return a.timeSec - b.timeSec;
-    if (a.loops !== b.loops) return a.loops - b.loops;
+  return [...list].map(normalizeEntry).sort((a, b) => {
+    if (b.bestScore !== a.bestScore) return b.bestScore - a.bestScore;
+    if (a.bestTime !== b.bestTime) return a.bestTime - b.bestTime;
+    if (a.resetsForBestRun !== b.resetsForBestRun) {
+      return a.resetsForBestRun - b.resetsForBestRun;
+    }
     return a.updatedAt - b.updatedAt;
   });
 }
@@ -135,7 +188,12 @@ const httpServer = http.createServer(async (req, res) => {
       const username = String(body?.username ?? "").trim().slice(0, 16);
       const levelId = Math.max(1, Math.round(Number(body?.levelId) || 1));
       const loops = Number(body?.loops);
-      const timeSec = Number(body?.timeSec);
+      const timeSec = Number(body?.bestTime ?? body?.timeSec);
+      const resetsForBestRun = Math.max(
+        0,
+        Math.round(Number(body?.resetsForBestRun ?? body?.resets ?? 0) || 0)
+      );
+      const hasGem = body?.hasGem !== false;
 
       if (username.length < 2 || !/^[A-Za-z0-9 _-]+$/.test(username)) {
         sendJson(res, 400, { error: "Invalid username." });
@@ -148,22 +206,36 @@ const httpServer = http.createServer(async (req, res) => {
 
       const cleanLoops = Math.round(loops);
       const cleanTime = Math.round(timeSec * 100) / 100;
+      const cleanScore =
+        typeof body?.bestScore === "number" && Number.isFinite(body.bestScore)
+          ? Math.max(0, Math.round(body.bestScore))
+          : computeRunScore(cleanLoops, cleanTime, hasGem);
       const now = Date.now();
 
+      const candidate: LeaderboardEntry = {
+        username,
+        levelId,
+        bestScore: cleanScore,
+        bestTime: cleanTime,
+        resetsForBestRun,
+        loops: cleanLoops,
+        timeSec: cleanTime,
+        updatedAt: now,
+      };
+
       const existingIdx = entries.findIndex(
-        (e) => e.username.toLowerCase() === username.toLowerCase() && (e.levelId ?? 1) === levelId && (e.levelId ?? 1) === levelId
+        (e) => e.username.toLowerCase() === username.toLowerCase() && (e.levelId ?? 1) === levelId
       );
 
       let updated = false;
       if (existingIdx === -1) {
-        entries.push({ username, levelId, loops: cleanLoops, timeSec: cleanTime, updatedAt: now });
+        entries.push(candidate);
         updated = true;
       } else {
-        const cur = entries[existingIdx];
-        const isBetter =
-          cleanLoops < cur.loops || (cleanLoops === cur.loops && cleanTime < cur.timeSec);
-        if (isBetter) {
-          entries[existingIdx] = { username, levelId, loops: cleanLoops, timeSec: cleanTime, updatedAt: now };
+        const cur = normalizeEntry(entries[existingIdx]);
+        entries[existingIdx] = cur;
+        if (isBetterEntry(candidate, cur)) {
+          entries[existingIdx] = candidate;
           updated = true;
         }
       }

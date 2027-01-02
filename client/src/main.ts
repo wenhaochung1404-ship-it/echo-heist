@@ -275,6 +275,9 @@ class HeistScene extends Phaser.Scene {
   private playerX = 0;
   private playerY = 0;
   private hasGem = false;
+  private attemptGems = 0;
+  private attemptTime = 0;
+  private currentLevelResets = 0;
   private levelFinished = false;
   private moveSoundCooldownMs = 0;
   private footstepCounter = 0;
@@ -1275,6 +1278,8 @@ private startLoopState(nextLoopNum: number): void {
     this.pendingAction = "none";
     this.currentRecordingTicks = [];
     this.hasGem = false;
+    this.attemptGems = 0;
+    this.attemptTime = 0;
     this.levelFinished = false;
     this.isRewinding = false;
     this.rewindElapsedMs = 0;
@@ -1349,17 +1354,25 @@ private startLoopState(nextLoopNum: number): void {
       this.levelFinished = true;
         const submitFn = (
           window as unknown as {
-            submitEchoScore?: (loops: number, timeSec: number, levelId?: number) => Promise<unknown>;
+            submitEchoScore?: (
+              loops: number,
+              timeSec: number,
+              levelId?: number,
+              resetsForBestRun?: number,
+              hasGem?: boolean
+            ) => Promise<unknown>;
           }
         ).submitEchoScore;
         if (submitFn) {
-          const loopDur =
-            (this.level.data as { loopDurationSec?: number; durationSec?: number })
-              .loopDurationSec ??
-            (this.level.data as { durationSec?: number }).durationSec ??
-            30;
-          const elapsedSec = Math.max(0, Number((loopDur - this.timeLeftSec).toFixed(2)));
-          void submitFn(this.loopNumber, elapsedSec, ((window as unknown as { __ECHO_ACTIVE_LEVEL__?: number }).__ECHO_ACTIVE_LEVEL__ = ((window as unknown as { __ECHO_CURRENT_LEVEL__?: number }).__ECHO_CURRENT_LEVEL__ = this.level.data.id)));
+          const completedSec = Math.max(0.01, Number((this.attemptTime || (30 - this.timeLeftSec)).toFixed(2)));
+          const activeLvl = ((window as unknown as { __ECHO_ACTIVE_LEVEL__?: number }).__ECHO_ACTIVE_LEVEL__ = ((window as unknown as { __ECHO_CURRENT_LEVEL__?: number }).__ECHO_CURRENT_LEVEL__ = this.level.data.id));
+          void submitFn(
+            this.loopNumber,
+            completedSec,
+            activeLvl,
+            this.currentLevelResets,
+            this.hasGem || this.attemptGems > 0
+          );
         }
       sfx.playTrapHit();
       this.statusText.setText("OUT OF TIME LOOPS!").setColor("#fb7185");
@@ -1962,6 +1975,9 @@ showUsernameGate((confirmedUsername) => {
 interface ClientLeaderboardEntry {
   username: string;
   levelId?: number;
+  bestScore?: number;
+  bestTime?: number;
+  resetsForBestRun?: number;
   loops: number;
   timeSec: number;
   updatedAt: number;
@@ -2164,7 +2180,10 @@ function initLeaderboardClient(): void {
       left.style.color = idx === 0 ? "#fde047" : "#f8fafc";
 
       const right = document.createElement("span");
-      right.textContent = `${row.loops} loops | ${Number(row.timeSec).toFixed(2)}s`;
+      const scoreVal = typeof row.bestScore === "number" ? row.bestScore : Math.max(1000, Math.round(2500 - Number(row.timeSec || 0) * 10 - Number(row.loops || 1) * 100));
+      const bestTimeVal = Number(row.bestTime ?? row.timeSec ?? 0).toFixed(2);
+      const resetsVal = Math.max(0, Math.round(Number(row.resetsForBestRun ?? 0)));
+      right.textContent = `${scoreVal} pts | ${bestTimeVal}s | Resets: ${resetsVal}`;
       right.style.color = "#38f8ff";
 
       item.append(left, right);
@@ -2194,7 +2213,13 @@ function initLeaderboardClient(): void {
     renderRows();
   };
 
-  const submitEchoScore = async (loops: number, timeSec: number, levelId = 1) => {
+  const submitEchoScore = async (
+    loops: number,
+    timeSec: number,
+    levelId = 1,
+    resetsForBestRun = 0,
+    hasGem = true
+  ) => {
     selectedLevel = levelId;
     levelSelect.value = String(levelId);
     const username = sanitizeUsername(
@@ -2210,7 +2235,15 @@ function initLeaderboardClient(): void {
       const res = await fetch(`${base}/api/leaderboard/submit`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username, loops, timeSec, levelId }),
+        body: JSON.stringify({
+          username,
+          loops,
+          timeSec,
+          bestTime: timeSec,
+          resetsForBestRun,
+          hasGem,
+          levelId,
+        }),
       });
       const data = await res.json();
       if (res.ok && Array.isArray(data?.entries)) {
