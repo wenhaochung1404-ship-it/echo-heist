@@ -175,15 +175,101 @@ async function clearEntriesInDb(targetLevel?: number): Promise<number> {
   return remaining;
 }
 
+function sortEntries(entries: LeaderboardEntry[]): LeaderboardEntry[] {
+  return [...entries].sort((a, b) => (isBetterEntry(a, b) ? -1 : isBetterEntry(b, a) ? 1 : 0));
+}
+
+function readBody(req: http.IncomingMessage): Promise<string> {
+  return new Promise((resolve, reject) => {
+    let data = "";
+    req.on("data", (chunk) => {
+      data += chunk;
+      if (data.length > 1_000_000) {
+        reject(new Error("Payload too large"));
+        req.destroy();
+      }
+    });
+    req.on("end", () => resolve(data));
+    req.on("error", reject);
+  });
+}
+
+function buildCandidateFromSubmit(body: any): LeaderboardEntry {
+  const username = String(body?.username ?? "").trim();
+  if (!username) {
+    throw new Error("Missing username");
+  }
+  return normalizeEntry({
+    ...body,
+    username,
+    updatedAt: Date.now(),
+  });
+}
+
 async function upsertBestEntryInDb(candidate: LeaderboardEntry): Promise<{ updated: boolean; entries: LeaderboardEntry[] }> {
   const docId = docIdFor(candidate.username, candidate.levelId);
   const current = await getEntryDocFromDb(docId);
-  const result = await upsertBestEntryInDb(candidate);
+  let updated = false;
+  if (!current || isBetterEntry(candidate, current)) {
+    await putEntryDocToDb(docId, candidate);
+    updated = true;
+  }
+  const sorted = await fetchAllEntriesFromDb();
+  return { updated, entries: sorted };
+}
+
+let lastSyncedAt = Date.now();
+
+function sendJson(res: http.ServerResponse, status: number, payload: unknown): void {
+  const body = JSON.stringify(payload);
+  res.writeHead(status, {
+    "Content-Type": "application/json; charset=utf-8",
+    "Access-Control-Allow-Origin": "*",
+    "Access-Control-Allow-Methods": "GET,POST,OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type",
+  });
+  res.end(body);
+}
+
+const httpServer = http.createServer(async (req, res) => {
+  const rawUrl = req.url || "/";
+  const url = rawUrl.split("?")[0];
+
+  if (req.method === "OPTIONS") {
+    res.writeHead(204, {
+      "Access-Control-Allow-Origin": "*",
+      "Access-Control-Allow-Methods": "GET,POST,OPTIONS",
+      "Access-Control-Allow-Headers": "Content-Type",
+    });
+    res.end();
+    return;
+  }
+
+  if (url === "/api/leaderboard" && req.method === "GET") {
+    try {
+      const entries = await fetchAllEntriesFromDb();
+      sendJson(res, 200, {
+        ok: true,
+        entries: entries.slice(0, 50),
+        lastSyncedAt,
+        nextSyncAt: lastSyncedAt + SYNC_INTERVAL_MS,
+      });
+    } catch {
+      sendJson(res, 500, { error: "Failed to load leaderboard." });
+    }
+    return;
+  }
+
+  if (url === "/api/leaderboard/submit" && req.method === "POST") {
+    try {
+      const rawBody = await readBody(req);
+      const parsedBody = rawBody ? JSON.parse(rawBody) : {};
+      const candidate = buildCandidateFromSubmit(parsedBody);
+      const result = await upsertBestEntryInDb(candidate);
       const updated = result.updated;
       if (updated) {
-        lastSyncedAt = now;
+        lastSyncedAt = Date.now();
       }
-
       sendJson(res, 200, {
         ok: true,
         updated,
@@ -197,8 +283,10 @@ async function upsertBestEntryInDb(candidate: LeaderboardEntry): Promise<{ updat
     return;
   }
 
-  setCors(res);
-  res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8" });
+  res.writeHead(200, {
+    "Content-Type": "text/plain; charset=utf-8",
+    "Access-Control-Allow-Origin": "*",
+  });
   res.end("Echo Heist Server Running");
 });
 
