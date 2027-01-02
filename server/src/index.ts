@@ -8,7 +8,6 @@ const { Server } = require("colyseus");
 const { WebSocketTransport } = require("@colyseus/ws-transport");
 
 const port = Number(process.env.PORT ?? 2567);
-const DATA_FILE = path.resolve(process.cwd(), "leaderboard.json");
 const SYNC_INTERVAL_MS = 5 * 60 * 1000; // 5 minutes
 
 interface LeaderboardEntry {
@@ -69,187 +68,126 @@ function isBetterEntry(candidate: LeaderboardEntry, current: LeaderboardEntry): 
   return candidate.updatedAt < current.updatedAt;
 }
 
-function loadEntries(): LeaderboardEntry[] {
-  try {
-    if (!fs.existsSync(DATA_FILE)) return [];
-    const parsed = JSON.parse(fs.readFileSync(DATA_FILE, "utf8"));
-    return Array.isArray(parsed) ? parsed.map(normalizeEntry) : [];
-  } catch {
-    return [];
-  }
+const FIREBASE_PROJECT_ID = (process.env.FIREBASE_PROJECT_ID || "echo-heist-leaderboard").trim();
+const COLLECTION_NAME = "leaderboard_entries";
+const FIRESTORE_COLLECTION_URL = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(FIREBASE_PROJECT_ID)}/databases/(default)/documents/${COLLECTION_NAME}`;
+
+function docIdFor(username: string, levelId: number): string {
+  const safeUser = encodeURIComponent(username.trim().toLowerCase());
+  const safeLvl = Math.max(1, Math.round(Number(levelId) || 1));
+  return `lvl${safeLvl}__${safeUser}`;
 }
 
-function saveEntries(list: LeaderboardEntry[]): void {
-  try {
-    fs.writeFileSync(DATA_FILE, JSON.stringify(list, null, 2), "utf8");
-  } catch (err) {
-    console.error("Failed to save leaderboard:", err);
-  }
+function toFirestoreFields(entry: LeaderboardEntry): Record<string, unknown> {
+  return {
+    username: { stringValue: entry.username },
+    levelId: { integerValue: String(entry.levelId) },
+    bestScore: { integerValue: String(entry.bestScore) },
+    bestTime: { doubleValue: Number(entry.bestTime) },
+    resetsForBestRun: { integerValue: String(entry.resetsForBestRun) },
+    loops: { integerValue: String(entry.loops) },
+    timeSec: { doubleValue: Number(entry.timeSec) },
+    updatedAt: { integerValue: String(entry.updatedAt) },
+  };
 }
 
-function sortEntries(list: LeaderboardEntry[]): LeaderboardEntry[] {
-  return [...list].map(normalizeEntry).sort((a, b) => {
-    if (b.bestScore !== a.bestScore) return b.bestScore - a.bestScore;
-    if (a.bestTime !== b.bestTime) return a.bestTime - b.bestTime;
-    if (a.resetsForBestRun !== b.resetsForBestRun) {
-      return a.resetsForBestRun - b.resetsForBestRun;
-    }
-    return a.updatedAt - b.updatedAt;
+function fromFirestoreDoc(doc: any): LeaderboardEntry {
+  const f = doc?.fields || {};
+  const num = (v: any, fallback = 0) => {
+    if (v?.integerValue !== undefined) return Number(v.integerValue);
+    if (v?.doubleValue !== undefined) return Number(v.doubleValue);
+    return fallback;
+  };
+  return normalizeEntry({
+    username: f.username?.stringValue ?? "",
+    levelId: num(f.levelId, 1),
+    bestScore: num(f.bestScore, 0),
+    bestTime: num(f.bestTime, 0),
+    resetsForBestRun: num(f.resetsForBestRun, 0),
+    loops: num(f.loops, 1),
+    timeSec: num(f.timeSec, 0),
+    updatedAt: num(f.updatedAt, Date.now()),
   });
 }
 
-let entries: LeaderboardEntry[] = sortEntries(loadEntries());
-const LEADERBOARD_SYNC_MS = 5 * 60 * 1000;
-let lastSyncedAt = Date.now();
-
-function setCors(res: http.ServerResponse): void {
-  res.setHeader("Access-Control-Allow-Origin", "*");
-  res.setHeader("Access-Control-Allow-Methods", "GET,POST,OPTIONS");
-  res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+async function fetchAllEntriesFromDb(): Promise<LeaderboardEntry[]> {
+  const res = await fetch(`${FIRESTORE_COLLECTION_URL}?pageSize=500`);
+  if (!res.ok) {
+    throw new Error(`Firestore GET failed: ${res.status}`);
+  }
+  const data = await res.json();
+  const docs = Array.isArray(data?.documents) ? data.documents : [];
+  return sortEntries(docs.map(fromFirestoreDoc));
 }
 
-function sendJson(res: http.ServerResponse, status: number, body: unknown): void {
-  setCors(res);
-  res.writeHead(status, { "Content-Type": "application/json" });
-  res.end(JSON.stringify(body));
+async function getEntryDocFromDb(docId: string): Promise<LeaderboardEntry | null> {
+  const res = await fetch(`${FIRESTORE_COLLECTION_URL}/${encodeURIComponent(docId)}`);
+  if (res.status === 404) return null;
+  if (!res.ok) {
+    throw new Error(`Firestore DOC GET failed: ${res.status}`);
+  }
+  const doc = await res.json();
+  return fromFirestoreDoc(doc);
 }
 
-function readJsonBody(req: http.IncomingMessage): Promise<any> {
-  return new Promise((resolve, reject) => {
-    let data = "";
-    req.on("data", (chunk) => {
-      data += chunk;
-      if (data.length > 100_000) {
-        req.destroy();
-        reject(new Error("Payload too large"));
-      }
-    });
-    req.on("end", () => {
-      try {
-        resolve(data ? JSON.parse(data) : {});
-      } catch {
-        reject(new Error("Invalid JSON"));
-      }
-    });
-    req.on("error", reject);
+async function putEntryDocToDb(docId: string, entry: LeaderboardEntry): Promise<void> {
+  const res = await fetch(`${FIRESTORE_COLLECTION_URL}/${encodeURIComponent(docId)}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ fields: toFirestoreFields(entry) }),
   });
+  if (!res.ok) {
+    throw new Error(`Firestore PATCH failed: ${res.status}`);
+  }
 }
 
-const httpServer = http.createServer(async (req, res) => {
-  const rawUrl = req.url || "/";
-  const url = rawUrl.split("?")[0];
-
-  if (req.method === "OPTIONS") {
-    setCors(res);
-    res.writeHead(204);
-    res.end();
-    return;
+async function deleteEntryDocFromDb(docId: string): Promise<void> {
+  const res = await fetch(`${FIRESTORE_COLLECTION_URL}/${encodeURIComponent(docId)}`, {
+    method: "DELETE",
+  });
+  if (!res.ok && res.status !== 404) {
+    throw new Error(`Firestore DELETE failed: ${res.status}`);
   }
+}
 
-  if (url === "/health") {
-    sendJson(res, 200, { ok: true, service: "echo-heist-server" });
-    return;
+async function clearEntriesInDb(targetLevel?: number): Promise<number> {
+  const res = await fetch(`${FIRESTORE_COLLECTION_URL}?pageSize=500`);
+  if (!res.ok) {
+    throw new Error(`Firestore list for clear failed: ${res.status}`);
   }
-
-  if (url === "/api/leaderboard/reset" && req.method === "POST") {
-      const parsedReset = new URL(rawUrl, "http://localhost");
-      const lvlResetParam = parsedReset.searchParams.get("levelId");
-      if (lvlResetParam !== null && lvlResetParam !== "") {
-        const targetLvl = Math.max(1, Math.round(Number(lvlResetParam) || 1));
-        entries = sortEntries(entries.filter((e) => (e.levelId ?? 1) !== targetLvl));
-        saveEntries(entries);
-        sendJson(res, 200, { ok: true, clearedLevelId: targetLvl, remaining: entries.length });
+  const data = await res.json();
+  const docs = Array.isArray(data?.documents) ? data.documents : [];
+  let remaining = 0;
+  for (const doc of docs) {
+    const entry = fromFirestoreDoc(doc);
+    const fullName = String(doc?.name || "");
+    const docId = fullName.split("/").pop() || docIdFor(entry.username, entry.levelId);
+    if (typeof targetLevel === "number") {
+      if ((entry.levelId ?? 1) === targetLevel) {
+        await deleteEntryDocFromDb(docId);
       } else {
-        entries = [];
-        saveEntries(entries);
-        sendJson(res, 200, { ok: true, clearedAll: true, remaining: 0 });
+        remaining += 1;
       }
-      return;
+    } else {
+      await deleteEntryDocFromDb(docId);
     }
+  }
+  return remaining;
+}
 
-    if (url.startsWith("/api/leaderboard") && req.method === "GET") {
-      const parsed = new URL(rawUrl, "http://localhost");
-      const lvlParam = parsed.searchParams.get("levelId");
-      const syncNow = Date.now();
-      const syncNext = syncNow + LEADERBOARD_SYNC_MS;
-      if (lvlParam !== null && lvlParam !== "") {
-        const targetLevel = Math.max(1, Math.round(Number(lvlParam) || 1));
-        const perLevelEntries = sortEntries(entries.filter((e) => (e.levelId ?? 1) === targetLevel)).slice(0, 10);
-        sendJson(res, 200, { entries: perLevelEntries, lastSyncedAt: syncNow, nextSyncAt: syncNext, intervalMs: LEADERBOARD_SYNC_MS });
-        return;
-      }
-      sendJson(res, 200, { entries: sortEntries(entries).slice(0, 50), lastSyncedAt: syncNow, nextSyncAt: syncNext, intervalMs: LEADERBOARD_SYNC_MS });
-      return;
-    }
-
-  if (url === "/api/leaderboard/submit" && req.method === "POST") {
-    try {
-      const body = await readJsonBody(req);
-      const username = String(body?.username ?? "").trim().slice(0, 16);
-      const levelId = Math.max(1, Math.round(Number(body?.levelId) || 1));
-      const loops = Number(body?.loops);
-      const timeSec = Number(body?.bestTime ?? body?.timeSec);
-      const resetsForBestRun = Math.max(
-        0,
-        Math.round(Number(body?.resetsForBestRun ?? body?.resets ?? 0) || 0)
-      );
-      const hasGem = body?.hasGem !== false;
-
-      if (username.length < 2 || !/^[A-Za-z0-9 _-]+$/.test(username)) {
-        sendJson(res, 400, { error: "Invalid username." });
-        return;
-      }
-      if (!Number.isFinite(loops) || loops < 1 || !Number.isFinite(timeSec) || timeSec < 0) {
-        sendJson(res, 400, { error: "Invalid loops or timeSec." });
-        return;
-      }
-
-      const cleanLoops = Math.round(loops);
-      const cleanTime = Math.round(timeSec * 100) / 100;
-      const cleanScore =
-        typeof body?.bestScore === "number" && Number.isFinite(body.bestScore)
-          ? Math.max(0, Math.round(body.bestScore))
-          : computeRunScore(cleanLoops, cleanTime, hasGem);
-      const now = Date.now();
-
-      const candidate: LeaderboardEntry = {
-        username,
-        levelId,
-        bestScore: cleanScore,
-        bestTime: cleanTime,
-        resetsForBestRun,
-        loops: cleanLoops,
-        timeSec: cleanTime,
-        updatedAt: now,
-      };
-
-      const existingIdx = entries.findIndex(
-        (e) => e.username.toLowerCase() === username.toLowerCase() && (e.levelId ?? 1) === levelId
-      );
-
-      let updated = false;
-      if (existingIdx === -1) {
-        entries.push(candidate);
-        updated = true;
-      } else {
-        const cur = normalizeEntry(entries[existingIdx]);
-        entries[existingIdx] = cur;
-        if (isBetterEntry(candidate, cur)) {
-          entries[existingIdx] = candidate;
-          updated = true;
-        }
-      }
-
+async function upsertBestEntryInDb(candidate: LeaderboardEntry): Promise<{ updated: boolean; entries: LeaderboardEntry[] }> {
+  const docId = docIdFor(candidate.username, candidate.levelId);
+  const current = await getEntryDocFromDb(docId);
+  const result = await upsertBestEntryInDb(candidate);
+      const updated = result.updated;
       if (updated) {
-        entries = sortEntries(entries);
-        saveEntries(entries);
         lastSyncedAt = now;
       }
 
       sendJson(res, 200, {
         ok: true,
         updated,
-        entries: entries.slice(0, 50),
+        entries: result.entries.slice(0, 50),
         lastSyncedAt,
         nextSyncAt: lastSyncedAt + SYNC_INTERVAL_MS,
       });
